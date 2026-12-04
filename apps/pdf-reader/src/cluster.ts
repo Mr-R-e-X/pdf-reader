@@ -266,20 +266,7 @@ export function clusterLines(runs: TextRun[]): TextCell[] {
 
   const flush = () => {
     if (group.length === 0) return;
-    let text = group[0]!.text;
-    for (let i = 1; i < group.length; i++) {
-      const prev = group[i - 1]!;
-      const next = group[i]!;
-      const gap = writingAxisGap(prev, next);
-      const threshold = wordGapThreshold(prev, next);
-      if (gap > threshold || /\s$/.test(prev.text) || /^\s/.test(next.text)) {
-        text = `${text.replace(/\s+$/, "")} ${next.text.replace(/^\s+/, "")}`;
-      } else {
-        text += next.text;
-      }
-    }
-    text = text.replace(/\s+/g, " ").trim();
-    lines.push(cellFromRuns(group, text));
+    lines.push(cellFromRuns(group, joinRunText(group)));
     group = [];
   };
 
@@ -303,6 +290,30 @@ export function clusterLines(runs: TextRun[]): TextCell[] {
   }
   flush();
   return lines;
+}
+
+/**
+ * Join runs that sit on one line (in writing order) into text: a space where
+ * the gap exceeds the word threshold, nothing where it's a kerning split.
+ */
+export function joinRunText(runs: TextRun[]): string {
+  if (runs.length === 0) return "";
+  let text = runs[0]!.text;
+  for (let i = 1; i < runs.length; i++) {
+    const prev = runs[i - 1]!;
+    const next = runs[i]!;
+    if (gapIsWordBreak(prev, next) || /\s$/.test(prev.text) || /^\s/.test(next.text)) {
+      text = `${text.replace(/\s+$/, "")} ${next.text.replace(/^\s+/, "")}`;
+    } else {
+      text += next.text;
+    }
+  }
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** True when the gap between two same-line runs separates words. */
+export function gapIsWordBreak(prev: TextRun, next: TextRun): boolean {
+  return writingAxisGap(prev, next) > wordGapThreshold(prev, next);
 }
 
 /** Exported for unit tests. */

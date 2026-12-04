@@ -3,6 +3,8 @@ import { textItemGeometry, type Transform } from "./geometry.ts";
 import { pdfjs, type PdfjsDocument, type PdfjsPage } from "./pdfjs.ts";
 import type { ParsedPage, TextDirection, TextRun } from "./types.ts";
 import { clusterWords, clusterLines } from "./cluster.ts";
+import { findFigureRegions, renderRegions } from "./figures.ts";
+import { layoutPage } from "./layout.ts";
 
 function mapDirection(dir: string | undefined): TextDirection {
   if (dir === "rtl") return "rtl";
@@ -134,7 +136,30 @@ export async function extractPage(page: PdfjsPage, pageNumber: number): Promise<
   const base = await extractPageRuns(page, pageNumber);
   const words = clusterWords(base.runs);
   const lines = clusterLines(base.runs);
-  return { ...base, words, lines };
+  const regions = await findFigureRegions(page, base.runs);
+  const figures = await renderRegions(page, regions);
+  const blocks = layoutPage(
+    { width: base.width, height: base.height, runs: base.runs, lines },
+    figures,
+  );
+  return { ...base, words, lines, blocks, figures };
+}
+
+/** Extract the given 1-based pages from an open document, in order. */
+export async function extractPages(
+  doc: PdfjsDocument,
+  pageNumbers: number[],
+): Promise<ParsedPage[]> {
+  const pages: ParsedPage[] = [];
+  for (const pageNumber of pageNumbers) {
+    const page = await doc.getPage(pageNumber);
+    try {
+      pages.push(await extractPage(page, pageNumber));
+    } finally {
+      page.cleanup();
+    }
+  }
+  return pages;
 }
 
 export async function openPdf(data: Uint8Array | ArrayBuffer): Promise<PdfjsDocument> {

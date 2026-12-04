@@ -7,12 +7,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "parse": "bun run src/cli.ts",
     "debug": "bun run src/debug/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "pdfjs-dist": "^5.4.296"
   },
   "devDependencies": {

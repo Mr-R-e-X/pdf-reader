@@ -1,0 +1,32 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { sql } from "drizzle-orm";
+import { authRouter } from "./auth/router.ts";
+import { db } from "#db/client";
+import { documentsRouter } from "./documents/router.ts";
+import { appOrigin } from "./lib/env.ts";
+
+const app = new Hono().route("/api/auth", authRouter);
+
+app.use(
+  "*",
+  cors({
+    origin: (origin) => {
+      if (!origin) return "*";
+      const allowed =
+        origin === appOrigin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      return allowed ? origin : null;
+    },
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type"],
+  }),
+);
+
+app.get("/health", async (c) => {
+  await db.execute(sql`select 1`);
+  return c.json({ ok: true });
+});
+
+app.route("/api/documents", documentsRouter);
+
+export { app };

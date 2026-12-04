@@ -1,0 +1,38 @@
+{
+  "name": "@pdf-reader/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#db/*": "./src/db/*.ts"
+  },
+  "scripts": {
+    "dev": "bun run workflow:build && bun --watch --env-file=.env --preload ./scripts/workflow-preload.ts src/index.ts",
+    "build": "bun run workflow:build && bun scripts/build-server.ts",
+    "start": "bun --env-file=.env build/index.js",
+    "workflow:build": "node scripts/build-workflows.mjs",
+    "workflow:setup": "bun --env-file=.env -e 'await import(\"@workflow/world-postgres/cli\").then(({ setupDatabase }) => setupDatabase())'",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate && bunx --package=@workflow/world-postgres bootstrap",
+    "db:studio": "bun --env-file=.env run drizzle-kit studio",
+    "typecheck": "tsc --noEmit",
+    "test": "bun -e \"console.log('no server unit tests yet')\""
+  },
+  "dependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "@pdf-reader/pdf-reader": "workspace:*",
+    "@workflow/world-postgres": "5.0.4",
+    "better-auth": "1.6.28",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.9.6",
+    "postgres": "^3.4.7",
+    "workflow": "5.2.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@workflow/builders": "5.0.5",
+    "drizzle-kit": "^0.31.4",
+    "typescript": "^5.9.3"
+  }
+}

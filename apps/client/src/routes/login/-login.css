@@ -1,0 +1,90 @@
+.login {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 2rem 1rem;
+  background: radial-gradient(ellipse at 50% 42%, var(--accent-soft), transparent 42%), var(--bg);
+}
+
+.login::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle, var(--accent) 1px, transparent 1px) center / 22px 22px;
+  mask-image: radial-gradient(ellipse at center, black, transparent 72%);
+  opacity: 0.16;
+  content: "";
+  pointer-events: none;
+}
+
+.login-content {
+  display: grid;
+  width: min(100%, 24rem);
+  justify-items: center;
+  gap: 1.5rem;
+}
+
+.login-brand {
+  display: grid;
+  justify-items: center;
+  gap: 0.875rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.login-mark {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  border-radius: 0.875rem;
+  background: var(--accent);
+  color: var(--panel);
+  box-shadow:
+    0 0 0 4px var(--accent-soft),
+    var(--shadow);
+}
+
+.login-mark svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.login-card {
+  display: grid;
+  width: 100%;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.login-card h1 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.login-card p {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.login-card p {
+  margin: 0.375rem 0 0;
+}
+
+.login-card .login-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.login-google {
+  min-height: 2.75rem;
+}

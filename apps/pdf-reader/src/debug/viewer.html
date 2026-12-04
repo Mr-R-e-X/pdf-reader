@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PDF parse debug</title>
+    <style>
+      :root {
+        --bg: #1a1c1e;
+        --panel: #242628;
+        --text: #e8eaed;
+        --muted: #9aa0a6;
+        --run: #e8710a;
+        --word: #1a73e8;
+        --line: #34a853;
+        --border: #3c4043;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        display: grid;
+        grid-template-columns: 1fr 320px;
+        grid-template-rows: auto 1fr;
+        height: 100vh;
+      }
+      header {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.75rem 1rem;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+      }
+      header h1 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+        letter-spacing: 0.02em;
+      }
+      header .meta {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .controls {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        margin-left: auto;
+        flex-wrap: wrap;
+      }
+      label.tog {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+        user-select: none;
+      }
+      button {
+        background: #3c4043;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 0.35rem 0.7rem;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:hover {
+        background: #4a4e51;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      main {
+        overflow: auto;
+        padding: 1.5rem;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+      }
+      .stage-wrap {
+        position: relative;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+        background: #fff;
+      }
+      canvas#page {
+        display: block;
+      }
+      svg#overlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      svg#overlay polygon {
+        fill: transparent;
+        stroke-width: 1.25;
+        pointer-events: stroke;
+        cursor: crosshair;
+      }
+      svg#overlay .run {
+        stroke: var(--run);
+      }
+      svg#overlay .word {
+        stroke: var(--word);
+      }
+      svg#overlay .line {
+        stroke: var(--line);
+      }
+      svg#overlay polygon:hover,
+      svg#overlay polygon.active {
+        fill: color-mix(in srgb, var(--accent, #e8710a) 18%, transparent);
+        stroke-width: 2;
+      }
+      aside {
+        background: var(--panel);
+        border-left: 1px solid var(--border);
+        padding: 1rem;
+        overflow: auto;
+        font-size: 0.85rem;
+      }
+      aside h2 {
+        margin: 0 0 0.75rem;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      aside dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 7rem 1fr;
+        gap: 0.4rem 0.75rem;
+      }
+      aside dt {
+        color: var(--muted);
+      }
+      aside dd {
+        margin: 0;
+        word-break: break-word;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.8rem;
+      }
+      aside .empty {
+        color: var(--muted);
+      }
+      .swatch {
+        display: inline-block;
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 2px;
+        margin-right: 0.25rem;
+        vertical-align: -1px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>PDF parse debug</h1>
+      <span class="meta" id="fileMeta"></span>
+      <div class="controls">
+        <button id="prev" type="button">Prev</button>
+        <span id="pageLabel" class="meta">—</span>
+        <button id="next" type="button">Next</button>
+        <label class="tog"
+          ><input type="checkbox" id="showRuns" checked /><span
+            class="swatch"
+            style="background: var(--run)"
+          ></span
+          >Runs</label
+        >
+        <label class="tog"
+          ><input type="checkbox" id="showWords" /><span
+            class="swatch"
+            style="background: var(--word)"
+          ></span
+          >Words</label
+        >
+        <label class="tog"
+          ><input type="checkbox" id="showLines" checked /><span
+            class="swatch"
+            style="background: var(--line)"
+          ></span
+          >Lines</label
+        >
+      </div>
+    </header>
+    <main>
+      <div class="stage-wrap" id="stage">
+        <canvas id="page"></canvas>
+        <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </main>
+    <aside>
+      <h2>Selection</h2>
+      <div id="detail" class="empty">Hover a box</div>
+    </aside>
+    <script type="module" src="/viewer.js"></script>
+  </body>
+</html>

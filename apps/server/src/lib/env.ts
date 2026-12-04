@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+const httpUrl = z.url({ protocol: /^https?$/, error: "Expected an HTTP or HTTPS URL" });
+const postgresUrl = z.url({
+  protocol: /^postgres(?:ql)?$/,
+  error: "Expected a PostgreSQL connection URL",
+});
+
+export const envSchema = z
+  .object({
+    DATABASE_URL: postgresUrl,
+    WORKFLOW_POSTGRES_URL: optionalSetting(postgresUrl),
+    WORKFLOW_QUEUE_NAMESPACE: z
+      .string()
+      .regex(/^[a-z][a-z0-9]*$/, "Use lowercase letters and digits, starting with a letter")
+      .optional(),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    APP_ORIGIN: httpUrl.transform((url) => new URL(url).origin).default("http://localhost:5173"),
+    BETTER_AUTH_URL: optionalSetting(httpUrl),
+    BETTER_AUTH_SECRET: optionalSetting(z.string().min(32)),
+    GOOGLE_CLIENT_ID: optionalSetting(z.string().trim().min(1)),
+    GOOGLE_CLIENT_SECRET: optionalSetting(z.string().trim().min(1)),
+  })
+  .superRefine(({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET }, ctx) => {
+    if (Boolean(GOOGLE_CLIENT_ID) !== Boolean(GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [GOOGLE_CLIENT_ID ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"],
+        message: "Set both Google credentials to enable Google sign-in",
+      });
+    }
+    if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && !BETTER_AUTH_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BETTER_AUTH_SECRET"],
+        message: "Required when Google sign-in is enabled",
+      });
+    }
+  });
+
+export const env = parseEnv(process.env);
+export const appOrigin = env.APP_ORIGIN;
+
+function optionalSetting<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+}
+
+function parseEnv(input: NodeJS.ProcessEnv) {
+  const result = envSchema.safeParse(input);
+  if (result.success) return result.data;
+
+  const issues = result.error.issues.map(({ path, message }) => `- ${path.join(".")}: ${message}`);
+  throw new Error(`Invalid server environment\n${issues.join("\n")}`);
+}

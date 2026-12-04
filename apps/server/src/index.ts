@@ -1,4 +1,5 @@
 import { app } from "./app.ts";
+import { shutdownPool } from "@pdf-reader/pdf-reader";
 import { queryClient } from "#db/client";
 import { dispatchPdfUploads } from "./documents/dispatcher.ts";
 import { env } from "./lib/env.ts";
@@ -27,6 +28,7 @@ async function shutdown() {
     await world.close?.();
   } finally {
     await server.stop();
+    shutdownPool();
     await queryClient.end();
   }
 }

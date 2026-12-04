@@ -15,6 +15,20 @@
       "when": 1796403203094,
       "tag": "0001_wet_marten_broadcloak",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796407957138,
+      "tag": "0002_flashy_wolverine",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796409318909,
+      "tag": "0003_common_white_queen",
+      "breakpoints": true
     }
   ]
 }

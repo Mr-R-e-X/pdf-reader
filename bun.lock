@@ -33,6 +33,7 @@
       "name": "@pdf-reader/pdf-reader",
       "version": "0.1.0",
       "dependencies": {
+        "@napi-rs/canvas": "0.1.100",
         "pdfjs-dist": "^5.4.296",
       },
       "devDependencies": {

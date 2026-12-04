@@ -16,7 +16,8 @@
     "db:migrate": "drizzle-kit migrate && bunx --package=@workflow/world-postgres bootstrap",
     "db:studio": "bun --env-file=.env run drizzle-kit studio",
     "typecheck": "tsc --noEmit",
-    "test": "bun -e \"console.log('no server unit tests yet')\""
+    "test": "bun -e \"console.log('no server unit tests yet')\"",
+    "test:integration": "bun --env-file=.env test src"
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",

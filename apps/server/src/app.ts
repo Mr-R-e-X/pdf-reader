@@ -17,8 +17,10 @@ app.use(
         origin === appOrigin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
       return allowed ? origin : null;
     },
-    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type"],
+    // Session cookies: document routes require a signed-in user.
+    credentials: true,
   }),
 );
 

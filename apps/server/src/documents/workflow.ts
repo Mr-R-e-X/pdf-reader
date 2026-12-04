@@ -1,9 +1,22 @@
-import { parsePdf } from "@pdf-reader/pdf-reader";
+import {
+  assembleBlocks,
+  parsePdfChunks,
+  type PageBlock,
+  type PageFigure,
+} from "@pdf-reader/pdf-reader";
 import { and, eq } from "drizzle-orm";
 import { FatalError, getWorkflowMetadata } from "workflow";
 import { db } from "#db/client";
-import { documentPages, documents, documentUploads } from "#db/schema";
+import {
+  documentBlocks,
+  documentFigures,
+  documentPages,
+  documents,
+  documentUploads,
+} from "#db/schema";
+import { env } from "../lib/env.ts";
 
+const BLOCK_INSERT_BATCH = 1_000;
 const UNREADABLE_PDF = "This PDF is invalid or password-protected.";
 const PROCESSING_FAILED = "Couldn’t process this PDF after retrying.";
 
@@ -38,10 +51,46 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
     // A retry after commit, or a run orphaned before dispatch committed, has no work to do.
     if (!upload?.pdf || upload.workflowRunId !== workflowRunId) return;
 
-    let parsed;
+    const pageBlocks: Array<{ pageNumber: number; blocks: PageBlock[]; figures: PageFigure[] }> =
+      [];
+
+    // Pages are parsed in parallel chunks and each chunk is inserted as soon
+    // as it's ready, while the remaining chunks keep parsing. Everything runs
+    // in this one transaction, so the document only becomes visible (status
+    // "completed") once every page is saved; any failure rolls it all back.
     try {
-      parsed = await parsePdf(
+      await parsePdfChunks(
         new Uint8Array(upload.pdf.buffer, upload.pdf.byteOffset, upload.pdf.byteLength),
+        { concurrency: env.PDF_PARSE_CONCURRENCY },
+        {
+          // The document row must exist before its pages (foreign key).
+          onStart: async ({ pageCount }) => {
+            await tx.insert(documents).values({
+              id: upload.id,
+              userId: upload.userId,
+              filename: upload.filename,
+              createdAt: upload.createdAt,
+              pageCount,
+            });
+          },
+          onChunk: async ({ pages }) => {
+            if (pages.length === 0) return;
+            for (const { pageNumber, blocks, figures } of pages) {
+              pageBlocks.push({ pageNumber, blocks, figures });
+            }
+            await tx.insert(documentPages).values(
+              pages.map((page) => ({
+                documentId: upload.id,
+                pageNumber: page.pageNumber,
+                // Figure images are stored once, in document_figures.
+                payload: {
+                  ...page,
+                  figures: page.figures.map(({ png: _png, ...meta }) => ({ ...meta, png: "" })),
+                },
+              })),
+            );
+          },
+        },
       );
     } catch (error) {
       if (
@@ -53,21 +102,40 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
       throw error;
     }
 
-    await tx.insert(documents).values({
-      id: upload.id,
-      filename: upload.filename,
-      createdAt: upload.createdAt,
-      pageCount: parsed.pageCount,
-    });
-
-    if (parsed.pages.length > 0) {
-      await tx.insert(documentPages).values(
-        parsed.pages.map((page) => ({
+    // Reflowable reading text needs every page (headers repeat across pages,
+    // paragraphs continue across them), so it's assembled once all are parsed.
+    const blocks = assembleBlocks(pageBlocks);
+    for (let i = 0; i < blocks.length; i += BLOCK_INSERT_BATCH) {
+      await tx.insert(documentBlocks).values(
+        blocks.slice(i, i + BLOCK_INSERT_BATCH).map((block) => ({
           documentId: upload.id,
-          pageNumber: page.pageNumber,
-          payload: page,
+          seq: block.seq,
+          kind: block.kind,
+          level: block.level ?? null,
+          text: block.text,
+          marks: block.marks ?? null,
+          pageStart: block.pageStart,
+          pageEnd: block.pageEnd,
         })),
       );
+    }
+
+    const pngs = new Map(
+      pageBlocks.flatMap((p) =>
+        p.figures.map((f) => [`${p.pageNumber}:${f.index}`, f.png] as const),
+      ),
+    );
+    for (const block of blocks) {
+      if (!block.figure) continue;
+      const png = pngs.get(`${block.figure.page}:${block.figure.index}`);
+      if (!png) continue;
+      await tx.insert(documentFigures).values({
+        documentId: upload.id,
+        seq: block.seq,
+        width: block.figure.width,
+        height: block.figure.height,
+        png: Buffer.from(png, "base64"),
+      });
     }
 
     await tx.update(documentUploads).set({ pdf: null }).where(eq(documentUploads.id, upload.id));

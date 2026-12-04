@@ -251,3 +251,139 @@ h1 {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: rgba(28, 25, 21, 0.06);
+  color: var(--ink);
+}
+
+.error-text {
+  color: var(--danger);
+}
+
+.library-empty {
+  margin-top: 2rem;
+  color: var(--muted);
+}
+
+.library {
+  display: grid;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.library-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  font: 0.9375rem var(--font-ui);
+}
+
+.library-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.library-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.library-title:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.library-title.is-muted {
+  color: var(--muted);
+}
+
+.library-meta {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+}
+
+.library-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.library-delete:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.library-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+.library-confirm .button {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.danger-button {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+.button.danger-button:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: #7f2222;
+}

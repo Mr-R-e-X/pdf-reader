@@ -3,13 +3,17 @@ import { FileText } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { safeRedirectPath } from "@/lib/session";
 import loginCss from "./-login.css?url";
 
 export const Route = createFileRoute("/login/")({
-  validateSearch: (search: Record<string, unknown>): { error?: string; documentId?: string } => ({
-    ...(typeof search.error === "string" ? { error: search.error } : {}),
-    ...(typeof search.documentId === "string" ? { documentId: search.documentId } : {}),
-  }),
+  validateSearch: (search: Record<string, unknown>): { error?: string; redirect?: string } => {
+    const redirect = safeRedirectPath(search.redirect);
+    return {
+      ...(typeof search.error === "string" ? { error: search.error } : {}),
+      ...(redirect ? { redirect } : {}),
+    };
+  },
   head: () => ({
     meta: [{ title: "Sign in | PDF Reader" }],
     links: [{ rel: "stylesheet", href: loginCss }],
@@ -19,24 +23,21 @@ export const Route = createFileRoute("/login/")({
 
 function Login() {
   const { data: session } = authClient.useSession();
-  const { error: callbackError, documentId } = Route.useSearch();
+  const { error: callbackError, redirect } = Route.useSearch();
   const [pending, setPending] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string>();
 
-  if (session) return <Navigate to="/" search={{ documentId }} replace />;
+  if (session) return <Navigate to={redirect ?? "/"} replace />;
 
   async function continueWithGoogle() {
     setPending(true);
     setAttempted(true);
     setError(undefined);
 
-    const callbackURL = new URL("/", window.location.origin);
+    const callbackURL = new URL(redirect ?? "/", window.location.origin);
     const errorCallbackURL = new URL("/login", window.location.origin);
-    if (documentId) {
-      callbackURL.searchParams.set("documentId", documentId);
-      errorCallbackURL.searchParams.set("documentId", documentId);
-    }
+    if (redirect) errorCallbackURL.searchParams.set("redirect", redirect);
 
     try {
       const { error } = await authClient.signIn.social({

@@ -1,41 +1,27 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { uploadDocument } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { documentStatusQuery } from "@/queries/document";
-import DocumentResults from "./-components/document-results";
+import { requireUser } from "@/lib/session";
+import { libraryQuery } from "@/queries/document";
+import LibraryList from "./-components/library-list";
 
 export const Route = createFileRoute("/")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { documentId?: string } =>
-    typeof search.documentId === "string" ? { documentId: search.documentId } : {},
-  beforeLoad: async ({ search }) => {
-    const session = await authClient.getSession().catch(() => null);
-    if (!session?.data) {
-      throw redirect({ to: "/login", search: { documentId: search.documentId }, replace: true });
-    }
-    return { user: session.data.user };
-  },
-  loaderDeps: ({ search }) => ({ documentId: search.documentId }),
-  loader: async ({ context, deps }) => {
-    if (deps.documentId) {
-      return context.queryClient
-        .ensureQueryData(documentStatusQuery(deps.documentId))
-        .catch(() => undefined);
-    }
-  },
-  component: Home,
+  beforeLoad: async () => ({ user: await requireUser("/") }),
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(libraryQuery()).catch(() => undefined),
+  component: Library,
 });
 
-function Home() {
-  const { documentId } = Route.useSearch();
-  const initialStatus = Route.useLoaderData();
-  const navigate = Route.useNavigate();
+function Library() {
+  const queryClient = useQueryClient();
+  const library = useQuery(libraryQuery());
   const upload = useMutation({
     mutationFn: uploadDocument,
-    onSuccess: ({ id }) => navigate({ search: { documentId: id } }),
+    onSuccess: () => queryClient.refetchQueries({ queryKey: libraryQuery().queryKey }),
   });
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -51,8 +37,11 @@ function Home() {
           <p className="eyebrow">PDF Reader</p>
           <ReaderAccount />
         </div>
-        <h1>Parse a PDF</h1>
-        <p className="lede">Upload a PDF to extract its text in the background.</p>
+        <h1>My library</h1>
+        <p className="lede">
+          Upload a PDF and read it like a book: adjustable text, page turns, bookmarks and
+          highlights.
+        </p>
         <label className={`upload ${upload.isPending ? "is-busy" : ""}`}>
           <input
             type="file"
@@ -60,7 +49,7 @@ function Home() {
             disabled={upload.isPending}
             onChange={onFileChange}
           />
-          <span>{upload.isPending ? "Uploading…" : "Choose PDF"}</span>
+          <span>{upload.isPending ? "Uploading…" : "Add a PDF"}</span>
         </label>
         {upload.isError ? (
           <p className="error" role="alert">
@@ -69,9 +58,16 @@ function Home() {
         ) : null}
       </header>
 
-      {documentId ? (
-        <DocumentResults key={documentId} documentId={documentId} initialStatus={initialStatus} />
+      {library.status === "pending" ? <p role="status">Loading your library…</p> : null}
+      {library.status === "error" ? (
+        <div className="results">
+          <p className="error" role="alert">
+            {library.error.message}
+          </p>
+          <Button onClick={() => void library.refetch()}>Try again</Button>
+        </div>
       ) : null}
+      {library.status === "success" ? <LibraryList items={library.data.items} /> : null}
     </main>
   );
 }

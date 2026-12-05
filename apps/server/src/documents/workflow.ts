@@ -1,5 +1,6 @@
 import {
   assembleBlocks,
+  PageLimitError,
   parsePdfChunks,
   renderThumbnail,
   type PageBlock,
@@ -17,9 +18,9 @@ import {
   documentUploads,
 } from "#db/schema";
 import { env } from "../lib/env.ts";
+import { isReaderFacing, LIMIT_CEILING, tooManyPagesError, UNREADABLE_PDF } from "./limits.ts";
 
 const BLOCK_INSERT_BATCH = 1_000;
-const UNREADABLE_PDF = "This PDF is invalid or password-protected.";
 const PROCESSING_FAILED = "Couldn’t process this PDF after retrying.";
 
 export async function processPdfUpload(uploadId: string) {
@@ -29,12 +30,11 @@ export async function processPdfUpload(uploadId: string) {
   try {
     await parseAndSavePdf(uploadId, workflowRunId);
   } catch (error) {
+    // Step errors arrive serialized, so the reader-facing ones are matched by message.
     await recordUploadFailure(
       uploadId,
       workflowRunId,
-      error instanceof Error && error.message === UNREADABLE_PDF
-        ? UNREADABLE_PDF
-        : PROCESSING_FAILED,
+      error instanceof Error && isReaderFacing(error.message) ? error.message : PROCESSING_FAILED,
     );
     throw error;
   }
@@ -63,7 +63,7 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
     try {
       await parsePdfChunks(
         new Uint8Array(upload.pdf.buffer, upload.pdf.byteOffset, upload.pdf.byteLength),
-        { concurrency: env.PDF_PARSE_CONCURRENCY },
+        { concurrency: env.PDF_PARSE_CONCURRENCY, maxPages: LIMIT_CEILING.maxPdfPages },
         {
           // The document row must exist before its pages (foreign key).
           onStart: async ({ pageCount }) => {
@@ -100,6 +100,10 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
         ["InvalidPDFException", "PasswordException", "FormatError"].includes(error.name)
       ) {
         throw new FatalError(UNREADABLE_PDF);
+      }
+      // Per-member limits are checked at upload; this is the server-wide backstop.
+      if (error instanceof PageLimitError) {
+        throw new FatalError(tooManyPagesError(error.pageCount, error.maxPages));
       }
       throw error;
     }

@@ -1,6 +1,6 @@
 // Integration tests against the local database: run with `bun run test:integration`.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { request, testUsers } from "../../lib/test-auth.ts";
+import { forgetAllowed, request, testUsers } from "../../lib/test-auth.ts";
 
 const [alice, bob] = testUsers("alice", "bob");
 
@@ -54,6 +54,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.delete(user).where(inArray(user.id, [alice.id, bob.id]));
+  await forgetAllowed([alice, bob]);
 });
 
 describe("reading sessions API", () => {

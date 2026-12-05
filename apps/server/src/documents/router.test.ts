@@ -1,6 +1,6 @@
 // Integration tests against the local database: run with `bun run test:integration`.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { request, testUsers } from "../lib/test-auth.ts";
+import { forgetAllowed, request, testUsers } from "../lib/test-auth.ts";
 
 const [alice, bob] = testUsers("alice", "bob");
 
@@ -56,6 +56,7 @@ beforeAll(async () => {
 afterAll(async () => {
   // Cascades to uploads, documents, blocks and annotations.
   await db.delete(user).where(inArray(user.id, [alice.id, bob.id]));
+  await forgetAllowed([alice, bob]);
 });
 
 describe("documents API", () => {
@@ -101,13 +102,19 @@ describe("documents API", () => {
     expect((await api(`/${docId}/figures/1`, alice)).status).toBe(404);
   });
 
-  test("upload accepts only PDF files", async () => {
-    const upload = (name: string, type: string, body: string) => {
+  test("upload accepts only PDF files, within the limits", async () => {
+    const { PDFDocument } = await import("pdf-lib");
+    const pdfWithPages = async (pages: number) => {
+      const pdf = await PDFDocument.create();
+      for (let n = 0; n < pages; n++) pdf.addPage([612, 792]);
+      return pdf.save();
+    };
+    const upload = (name: string, type: string, body: string | Uint8Array) => {
       const form = new FormData();
       form.append("file", new File([body], name, { type }));
       return api("/", alice, { method: "POST", body: form });
     };
-    const PDF = "%PDF-1.7\n%fake but signed\n";
+    const PDF = await pdfWithPages(1);
 
     expect((await upload("notes.txt", "text/plain", "hello")).status).toBe(415);
     // Renamed to .pdf, but not a PDF inside.
@@ -115,6 +122,16 @@ describe("documents API", () => {
     // PDF bytes under another file name. (The content type a browser claims
     // isn't trusted: Bun infers it from the name, and the signature decides.)
     expect((await upload("paper.docx", "application/pdf", PDF)).status).toBe(415);
+    // Signed like a PDF, but broken inside: refused before it's queued.
+    const broken = await upload("broken.pdf", "application/pdf", "%PDF-1.7\n%fake but signed\n");
+    expect(broken.status).toBe(422);
+    expect(await broken.json()).toEqual({ error: "This PDF is invalid or password-protected." });
+    // Over the page limit (1,500): refused up front.
+    const huge = await upload("huge.pdf", "application/pdf", await pdfWithPages(1_501));
+    expect(huge.status).toBe(413);
+    expect(await huge.json()).toEqual({
+      error: "This PDF has 1,501 pages; the limit is 1,500.",
+    });
 
     const ok = await upload("Paper.PDF", "application/pdf", PDF);
     expect(ok.status).toBe(202);

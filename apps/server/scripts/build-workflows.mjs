@@ -10,7 +10,7 @@ const externalPackages = Object.keys(pkg.dependencies).filter(
 await new StandaloneBuilder({
   buildTarget: "standalone",
   workingDir: fileURLToPath(new URL("..", import.meta.url)),
-  dirs: ["./src/documents"],
+  dirs: ["./src/documents", "./src/email"],
   workflowsBundlePath: `${output}/flow.mjs`,
   stepsBundlePath: `${output}/__step_registrations.mjs`,
   webhookBundlePath: `${output}/webhook.mjs`,

@@ -22,6 +22,13 @@ export const envSchema = z
     BETTER_AUTH_SECRET: optionalSetting(z.string().min(32)),
     GOOGLE_CLIENT_ID: optionalSetting(z.string().trim().min(1)),
     GOOGLE_CLIENT_SECRET: optionalSetting(z.string().trim().min(1)),
+    ADMIN_EMAIL: z.email().transform((email) => email.toLowerCase()),
+    // Outgoing mail (member invites). Unset = no emails are sent.
+    SMTP_SERVICE: optionalSetting(z.string().trim().min(1)),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(465),
+    SMTP_EMAIL: optionalSetting(z.string().trim().min(1)),
+    SMTP_EMAIL_PASSWORD: optionalSetting(z.string().min(1)),
+    SMTP_FROM: optionalSetting(z.string().trim().min(1)),
   })
   .superRefine(({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET }, ctx) => {
     if (Boolean(GOOGLE_CLIENT_ID) !== Boolean(GOOGLE_CLIENT_SECRET)) {
@@ -42,6 +49,8 @@ export const envSchema = z
 
 export const env = parseEnv(process.env);
 export const appOrigin = env.APP_ORIGIN;
+/** Outgoing mail is configured (host and login). */
+export const mailEnabled = Boolean(env.SMTP_SERVICE && env.SMTP_EMAIL && env.SMTP_EMAIL_PASSWORD);
 
 function optionalSetting<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => (value === "" ? undefined : value), schema.optional());

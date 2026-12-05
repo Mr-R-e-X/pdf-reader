@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { sql } from "drizzle-orm";
+import { accessRouter } from "./access/router.ts";
+import { adminRouter } from "./admin/router.ts";
 import { authRouter } from "./auth/router.ts";
 import { db } from "#db/client";
 import { documentsRouter } from "./documents/router.ts";
@@ -34,5 +36,7 @@ app.get("/health", async (c) => {
 app.route("/api/documents", documentsRouter);
 app.route("/api/stats", statsRouter);
 app.route("/api/highlights", highlightsRouter);
+app.route("/api/access", accessRouter);
+app.route("/api/admin", adminRouter);
 
 export { app };

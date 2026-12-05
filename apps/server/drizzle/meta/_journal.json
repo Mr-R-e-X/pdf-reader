@@ -50,6 +50,20 @@
       "when": 1796457504163,
       "tag": "0006_brief_bromley",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796467519336,
+      "tag": "0007_eager_zarek",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796469385685,
+      "tag": "0008_silky_ikaris",
+      "breakpoints": true
     }
   ]
 }

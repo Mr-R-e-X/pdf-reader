@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, gte, ilike, lte, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { countPdfPages } from "@pdf-reader/pdf-reader";
 import { getRun } from "workflow/api";
 import { z } from "zod";
 import { db } from "#db/client";
@@ -17,13 +18,8 @@ import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { annotationsRouter } from "./annotations/router.ts";
 import { sessionsRouter } from "./sessions/router.ts";
 import { minutesFor, personalWordsPerMinute } from "./sessions/utils.ts";
+import { MIB, tooLargeError, tooManyPagesError, UNREADABLE_PDF } from "./limits.ts";
 import { findOwnedDocument, isPdfUpload, libraryRows, wordCountSql } from "./utils.ts";
-
-const MIB = 1024 * 1024;
-const MAX_PDF_SIZE_MIB = 25;
-const MAX_PDF_SIZE = MAX_PDF_SIZE_MIB * MIB;
-const MAX_UPLOAD_BODY_SIZE = MAX_PDF_SIZE + MIB;
-const PDF_SIZE_ERROR = `PDF uploads must be ${MAX_PDF_SIZE_MIB} MiB or smaller`;
 
 export const documentsRouter = new Hono<AuthEnv>()
   .use(requireAuth)
@@ -58,11 +54,16 @@ export const documentsRouter = new Hono<AuthEnv>()
   })
   .post(
     "/",
-    bodyLimit({
-      maxSize: MAX_UPLOAD_BODY_SIZE,
-      onError: (c) => c.json({ error: PDF_SIZE_ERROR }, 413),
-    }),
+    // Each member's own size limit (plus room for the multipart wrapping).
+    function limitUploadSize(c, next) {
+      const { limits } = c.var;
+      return bodyLimit({
+        maxSize: limits.maxPdfSizeMb * MIB + MIB,
+        onError: (c) => c.json({ error: tooLargeError(limits) }, 413),
+      })(c, next);
+    },
     async function uploadDocument(c) {
+      const { limits } = c.var;
       const body = await c.req.parseBody();
       const file = body["file"];
 
@@ -70,13 +71,20 @@ export const documentsRouter = new Hono<AuthEnv>()
         return c.json({ error: "Expected multipart field `file`" }, 400);
       }
 
-      if (file.size > MAX_PDF_SIZE) {
-        return c.json({ error: PDF_SIZE_ERROR }, 413);
+      if (file.size > limits.maxPdfSizeMb * MIB) {
+        return c.json({ error: tooLargeError(limits) }, 413);
       }
 
       const pdf = Buffer.from(await file.arrayBuffer());
       if (!isPdfUpload(file.name, file.type, pdf)) {
         return c.json({ error: "Only PDF files can be added." }, 415);
+      }
+
+      // Refuse oversized books now, not after they've waited in the queue.
+      const pageCount = await countPdfPages(pdf).catch(() => null);
+      if (pageCount === null) return c.json({ error: UNREADABLE_PDF }, 422);
+      if (pageCount > limits.maxPdfPages) {
+        return c.json({ error: tooManyPagesError(pageCount, limits.maxPdfPages) }, 413);
       }
 
       const [upload] = await db

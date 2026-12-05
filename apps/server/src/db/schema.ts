@@ -17,6 +17,7 @@ export * from "./auth-schema.ts";
 export * from "../documents/schema.ts";
 export * from "../documents/annotations/schema.ts";
 export * from "../documents/sessions/schema.ts";
+export * from "../access/schema.ts";
 
 export const documents = pgTable(
   "documents",

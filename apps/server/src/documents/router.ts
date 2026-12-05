@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getRun } from "workflow/api";
@@ -8,14 +8,16 @@ import { db } from "#db/client";
 import {
   documentBlocks,
   documentFigures,
+  documentThumbnails,
   documentPages,
   documents,
   documentUploads,
-  readingProgress,
 } from "#db/schema";
 import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { annotationsRouter } from "./annotations/router.ts";
-import { findOwnedDocument } from "./utils.ts";
+import { sessionsRouter } from "./sessions/router.ts";
+import { minutesFor, personalWordsPerMinute } from "./sessions/utils.ts";
+import { findOwnedDocument, libraryRows } from "./utils.ts";
 
 const MIB = 1024 * 1024;
 const MAX_PDF_SIZE_MIB = 25;
@@ -26,44 +28,31 @@ const PDF_SIZE_ERROR = `PDF uploads must be ${MAX_PDF_SIZE_MIB} MiB or smaller`;
 export const documentsRouter = new Hono<AuthEnv>()
   .use(requireAuth)
   .route("/:id/annotations", annotationsRouter)
+  .route("/:id/sessions", sessionsRouter)
   .get("/", async function listLibrary(c) {
     const userId = c.var.user.id;
-    // Every upload of the user, with its parsed document (if done) and how
-    // far they've read.
-    const rows = await db
-      .select({
-        id: documentUploads.id,
-        filename: documentUploads.filename,
-        createdAt: documentUploads.createdAt,
-        error: documentUploads.error,
-        pageCount: documents.pageCount,
-        blockCount:
-          sql<number>`(select ${count()} from ${documentBlocks} where ${documentBlocks.documentId} = ${documents.id})`.mapWith(
-            Number,
-          ),
-        progressSeq: readingProgress.seq,
-      })
-      .from(documentUploads)
-      .leftJoin(documents, eq(documents.id, documentUploads.id))
-      .leftJoin(
-        readingProgress,
-        and(eq(readingProgress.documentId, documents.id), eq(readingProgress.userId, userId)),
-      )
-      .where(eq(documentUploads.userId, userId))
-      .orderBy(desc(documentUploads.createdAt));
+    const [rows, wpm] = await Promise.all([libraryRows(userId), personalWordsPerMinute(userId)]);
 
     return c.json({
       items: rows.map((row) => ({
         id: row.id,
         filename: row.filename,
+        title: row.title,
         createdAt: row.createdAt,
-        status: row.pageCount !== null ? "completed" : row.error ? "failed" : "processing",
+        status: row.status,
         error: row.error,
         pageCount: row.pageCount,
-        progress:
-          row.progressSeq !== null && row.blockCount
-            ? Math.min(1, (row.progressSeq + 1) / row.blockCount)
-            : 0,
+        progress: row.progress,
+        page: row.page,
+        sectionTitle: row.section?.text ?? null,
+        lastReadAt: row.lastReadAt,
+        highlightCount: row.highlightCount,
+        wordCount: row.wordCount,
+        wordsLeft: row.wordsLeft,
+        minutesLeft: minutesFor(row.wordsLeft, wpm),
+        finished: row.finished,
+        hasThumbnail: row.hasThumbnail,
+        coverColor: row.coverColor,
       })),
     });
   })
@@ -232,6 +221,51 @@ export const documentsRouter = new Hono<AuthEnv>()
       return c.body(new Uint8Array(figure.png), 200, {
         "Content-Type": "image/png",
         // Figures never change; only the owner can fetch them.
+        "Cache-Control": "private, max-age=31536000, immutable",
+      });
+    },
+  )
+  .patch(
+    "/:id",
+    zValidator("param", z.object({ id: z.uuid() })),
+    zValidator(
+      "json",
+      z.object({
+        // "#rrggbb", or null to go back to the automatic cover.
+        coverColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .transform((v) => v.toLowerCase())
+          .nullable(),
+      }),
+    ),
+    async function updateDocument(c) {
+      const { id } = c.req.valid("param");
+      const { coverColor } = c.req.valid("json");
+      const doc = await findOwnedDocument(id, c.var.user.id);
+      if (!doc) return c.json({ error: "Not found" }, 404);
+      await db.update(documents).set({ coverColor }).where(eq(documents.id, id));
+      return c.json({ id, coverColor });
+    },
+  )
+  .get(
+    "/:id/thumbnail",
+    zValidator("param", z.object({ id: z.uuid() })),
+    async function getThumbnail(c) {
+      const { id } = c.req.valid("param");
+      const doc = await findOwnedDocument(id, c.var.user.id);
+      if (!doc) return c.json({ error: "Not found" }, 404);
+
+      const [thumb] = await db
+        .select({ jpeg: documentThumbnails.jpeg })
+        .from(documentThumbnails)
+        .where(eq(documentThumbnails.documentId, id))
+        .limit(1);
+      if (!thumb) return c.json({ error: "Not found" }, 404);
+
+      return c.body(new Uint8Array(thumb.jpeg), 200, {
+        "Content-Type": "image/jpeg",
+        // A document's first page never changes; only the owner can fetch it.
         "Cache-Control": "private, max-age=31536000, immutable",
       });
     },

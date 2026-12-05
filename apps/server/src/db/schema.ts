@@ -16,6 +16,7 @@ import { user } from "./auth-schema.ts";
 export * from "./auth-schema.ts";
 export * from "../documents/schema.ts";
 export * from "../documents/annotations/schema.ts";
+export * from "../documents/sessions/schema.ts";
 
 export const documents = pgTable(
   "documents",
@@ -26,6 +27,8 @@ export const documents = pgTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     filename: text("filename").notNull(),
     pageCount: integer("page_count").notNull(),
+    /** Library cover color chosen by the owner ("#rrggbb"); null = automatic. */
+    coverColor: text("cover_color"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("documents_user_created_idx").on(table.userId, table.createdAt)],
@@ -75,6 +78,16 @@ export const documentFigures = pgTable(
   },
   (table) => [primaryKey({ columns: [table.documentId, table.seq] })],
 );
+
+/** First page as a small JPEG, for library covers. Absent for documents uploaded before covers existed. */
+export const documentThumbnails = pgTable("document_thumbnails", {
+  documentId: uuid("document_id")
+    .primaryKey()
+    .references(() => documents.id, { onDelete: "cascade" }),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  jpeg: bytea("jpeg").notNull(),
+});
 
 export type Document = typeof documents.$inferSelect;
 export type DocumentPage = typeof documentPages.$inferSelect;

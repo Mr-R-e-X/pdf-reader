@@ -5,18 +5,12 @@ import { z } from "zod";
 import { db } from "#db/client";
 import { documentBlocks } from "#db/schema";
 import type { AuthEnv } from "../../auth/middleware.ts";
-import { findOwnedDocument } from "../utils.ts";
+import { requireOwnedDocument } from "../utils.ts";
 import { bookmarks, HIGHLIGHT_COLORS, highlights, readingProgress } from "./schema.ts";
 
 /** Mounted at `/api/documents/:id/annotations` behind `requireAuth`. */
 export const annotationsRouter = new Hono<AuthEnv>()
-  .use("*", async function requireOwnedDocument(c, next) {
-    const id = c.req.param("id");
-    if (!id || !z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
-    const doc = await findOwnedDocument(id, c.var.user.id);
-    if (!doc) return c.json({ error: "Not found" }, 404);
-    return next();
-  })
+  .use("*", requireOwnedDocument)
   .get("/", async function listAnnotations(c) {
     const documentId = c.req.param("id")!;
     const userId = c.var.user.id;

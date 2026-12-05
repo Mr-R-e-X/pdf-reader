@@ -1,6 +1,7 @@
 import {
   assembleBlocks,
   parsePdfChunks,
+  renderThumbnail,
   type PageBlock,
   type PageFigure,
 } from "@pdf-reader/pdf-reader";
@@ -12,6 +13,7 @@ import {
   documentFigures,
   documentPages,
   documents,
+  documentThumbnails,
   documentUploads,
 } from "#db/schema";
 import { env } from "../lib/env.ts";
@@ -135,6 +137,18 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
         width: block.figure.width,
         height: block.figure.height,
         png: Buffer.from(png, "base64"),
+      });
+    }
+
+    // Library cover. Best effort: a page that won't render just keeps the
+    // generated cover, it never fails the upload.
+    const thumbnail = await renderThumbnail(upload.pdf).catch(() => null);
+    if (thumbnail) {
+      await tx.insert(documentThumbnails).values({
+        documentId: upload.id,
+        width: thumbnail.width,
+        height: thumbnail.height,
+        jpeg: Buffer.from(thumbnail.jpeg),
       });
     }
 

@@ -29,6 +29,27 @@
       "when": 1796409318909,
       "tag": "0003_common_white_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796452897743,
+      "tag": "0004_zippy_blink",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796457282051,
+      "tag": "0005_gifted_garia",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796457504163,
+      "tag": "0006_brief_bromley",
+      "breakpoints": true
     }
   ]
 }

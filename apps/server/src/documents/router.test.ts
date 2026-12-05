@@ -1,26 +1,11 @@
 // Integration tests against the local database: run with `bun run test:integration`.
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { request, testUsers } from "../lib/test-auth.ts";
 
-const run = crypto.randomUUID().slice(0, 8);
-const alice = { id: `test-alice-${run}`, name: "Alice", email: `alice-${run}@test.local` };
-const bob = { id: `test-bob-${run}`, name: "Bob", email: `bob-${run}@test.local` };
+const [alice, bob] = testUsers("alice", "bob");
 
-// Sign in by header: `x-test-user: <id>` (no header → signed out).
-mock.module("../lib/auth.ts", () => ({
-  auth: {
-    api: {
-      getSession: async ({ headers }: { headers: Headers }) => {
-        const id = headers.get("x-test-user");
-        const user = [alice, bob].find((u) => u.id === id);
-        return user ? { user, session: {} } : null;
-      },
-    },
-  },
-}));
-
-const { app } = await import("../app.ts");
-const { db, queryClient } = await import("#db/client");
-const { documentBlocks, documentFigures, documents, documentUploads, user } =
+const { db } = await import("#db/client");
+const { documentBlocks, documentFigures, documentThumbnails, documents, documentUploads, user } =
   await import("#db/schema");
 const { inArray } = await import("drizzle-orm");
 
@@ -36,19 +21,22 @@ const PNG = Buffer.from(
   "base64",
 );
 
-function api(path: string, as: { id: string } | null, init: RequestInit = {}) {
-  const headers = new Headers(init.headers);
-  if (as) headers.set("x-test-user", as.id);
-  if (init.body) headers.set("content-type", "application/json");
-  return app.request(`/api/documents${path === "/" ? "" : path}`, { ...init, headers });
+function api(
+  path: string,
+  as: { id: string; name: string; email: string } | null,
+  init: RequestInit = {},
+) {
+  return request(`/api/documents${path === "/" ? "" : path}`, as, init);
 }
 
 beforeAll(async () => {
   await db.insert(user).values([alice, bob]);
-  await db.insert(documentUploads).values({ id: docId, userId: alice.id, filename: "book.pdf" });
+  await db
+    .insert(documentUploads)
+    .values({ id: docId, userId: alice.id, filename: "my_great-book.pdf" });
   await db
     .insert(documents)
-    .values({ id: docId, userId: alice.id, filename: "book.pdf", pageCount: 2 });
+    .values({ id: docId, userId: alice.id, filename: "my_great-book.pdf", pageCount: 2 });
   await db.insert(documentBlocks).values(
     BLOCKS.map((b) => ({
       ...b,
@@ -67,7 +55,6 @@ beforeAll(async () => {
 afterAll(async () => {
   // Cascades to uploads, documents, blocks and annotations.
   await db.delete(user).where(inArray(user.id, [alice.id, bob.id]));
-  await queryClient.end();
 });
 
 describe("documents API", () => {
@@ -111,6 +98,58 @@ describe("documents API", () => {
     expect(Buffer.from(await img.arrayBuffer()).equals(PNG)).toBe(true);
     expect((await api(`/${docId}/figures/3`, bob)).status).toBe(404);
     expect((await api(`/${docId}/figures/1`, alice)).status).toBe(404);
+  });
+
+  test("cover color: owner sets and clears it, validated, listed", async () => {
+    const patch = (body: unknown, as = alice) =>
+      api(`/${docId}`, as, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const listed = async () =>
+      (
+        (await (await api("/", alice)).json()) as {
+          items: Array<{ id: string; coverColor: string | null }>;
+        }
+      ).items.find((i) => i.id === docId)!.coverColor;
+
+    expect(await listed()).toBeNull();
+    const res = await patch({ coverColor: "#A07D3B" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: docId, coverColor: "#a07d3b" });
+    expect(await listed()).toBe("#a07d3b");
+
+    expect((await patch({ coverColor: "red" })).status).toBe(400);
+    expect((await patch({ coverColor: "#12345" })).status).toBe(400);
+    expect((await patch({ coverColor: "#123456" }, bob)).status).toBe(404);
+    expect(await listed()).toBe("#a07d3b");
+
+    expect((await patch({ coverColor: null })).status).toBe(200);
+    expect(await listed()).toBeNull();
+  });
+
+  test("thumbnail: 404 until there is one, then served to the owner only", async () => {
+    expect((await api(`/${docId}/thumbnail`, alice)).status).toBe(404);
+    const listed = async () =>
+      (
+        (await (await api("/", alice)).json()) as {
+          items: Array<{ id: string; hasThumbnail: boolean }>;
+        }
+      ).items.find((i) => i.id === docId)!.hasThumbnail;
+    expect(await listed()).toBe(false);
+
+    const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    await db
+      .insert(documentThumbnails)
+      .values({ documentId: docId, width: 1, height: 1, jpeg: JPEG });
+
+    const res = await api(`/${docId}/thumbnail`, alice);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await res.arrayBuffer()).equals(JPEG)).toBe(true);
+    expect((await api(`/${docId}/thumbnail`, bob)).status).toBe(404);
+    expect(await listed()).toBe(true);
   });
 
   test("bookmarks: create (idempotent), list, delete", async () => {
@@ -210,6 +249,42 @@ describe("documents API", () => {
       items: Array<{ progress: number }>;
     };
     expect(library.items[0]!.progress).toBe(1);
+  });
+
+  test("library items carry title, reading position, counts and time left", async () => {
+    const at = (seq: number, offset = 0) =>
+      api(`/${docId}/annotations/progress`, alice, {
+        method: "PUT",
+        body: JSON.stringify({ seq, offset }),
+      });
+    await api(`/${docId}/annotations/highlights`, alice, {
+      method: "POST",
+      body: JSON.stringify({ startSeq: 1, startOffset: 0, endSeq: 1, endOffset: 3, color: "pink" }),
+    });
+
+    // Halfway through the 9-word fox sentence: 14 words in all, 2 + 4.5 (→ 5) read.
+    await at(1, 22);
+    const library = (await (await api("/", alice)).json()) as {
+      items: Array<Record<string, unknown>>;
+    };
+    expect(library.items[0]).toMatchObject({
+      id: docId,
+      filename: "my_great-book.pdf",
+      title: "my great book",
+      status: "completed",
+      page: 1,
+      sectionTitle: "Chapter One",
+      highlightCount: 1,
+      wordCount: 14,
+      wordsLeft: 7,
+      minutesLeft: 1,
+      finished: false,
+    });
+    expect(typeof library.items[0]!.lastReadAt).toBe("string");
+
+    await at(3);
+    const done = (await (await api("/", alice)).json()) as typeof library;
+    expect(done.items[0]).toMatchObject({ finished: true, wordsLeft: 0, minutesLeft: 0 });
   });
 
   test("delete removes the document for its owner only", async () => {

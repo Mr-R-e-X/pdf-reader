@@ -18,6 +18,8 @@ export const Route = createFileRoute("/login/")({
   component: Login,
 });
 
+const TOO_MANY_ATTEMPTS = "Too many sign-in attempts. Try again in a few minutes.";
+
 function Login() {
   const { data: session } = authClient.useSession();
   const { error: callbackError, redirect } = Route.useSearch();
@@ -48,7 +50,9 @@ function Login() {
       setError(
         error.status === 503
           ? "Google sign-in is unavailable right now."
-          : "Couldn’t start Google sign-in. Please try again.",
+          : error.status === 429
+            ? TOO_MANY_ATTEMPTS
+            : "Couldn’t start Google sign-in. Please try again.",
       );
     } catch {
       setError("Couldn’t reach the sign-in server. Please try again.");
@@ -59,7 +63,11 @@ function Login() {
 
   const message =
     error ??
-    (!attempted && callbackError ? "Google sign-in didn’t complete. Please try again." : undefined);
+    (!attempted && callbackError
+      ? callbackError === "rate_limited"
+        ? TOO_MANY_ATTEMPTS
+        : "Google sign-in didn’t complete. Please try again."
+      : undefined);
 
   return (
     <main className="grid min-h-dvh place-items-center px-5 py-12">

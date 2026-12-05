@@ -4,6 +4,8 @@ import { z } from "zod";
 import { db } from "#db/client";
 import { accessRequests } from "#db/schema";
 import { requireSession, type AuthEnv } from "../auth/middleware.ts";
+import { rateLimit } from "../rate-limit/middleware.ts";
+import { POLICIES } from "../rate-limit/policies.ts";
 import { requestFor } from "./utils.ts";
 
 /** Mounted at `/api/access`: works for any signed-in user, allowed or not. */
@@ -16,6 +18,7 @@ export const accessRouter = new Hono<AuthEnv>()
   })
   .post(
     "/requests",
+    rateLimit(POLICIES.accessRequest),
     zValidator("json", z.object({ message: z.string().trim().max(500).optional() })),
     async function requestAccess(c) {
       const { user, access } = c.var;

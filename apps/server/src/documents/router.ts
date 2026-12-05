@@ -18,6 +18,8 @@ import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { annotationsRouter } from "./annotations/router.ts";
 import { sessionsRouter } from "./sessions/router.ts";
 import { minutesFor, personalWordsPerMinute } from "./sessions/utils.ts";
+import { rateLimit } from "../rate-limit/middleware.ts";
+import { POLICIES } from "../rate-limit/policies.ts";
 import { MIB, tooLargeError, tooManyPagesError, UNREADABLE_PDF } from "./limits.ts";
 import { findOwnedDocument, isPdfUpload, libraryRows, wordCountSql } from "./utils.ts";
 
@@ -54,6 +56,7 @@ export const documentsRouter = new Hono<AuthEnv>()
   })
   .post(
     "/",
+    rateLimit(POLICIES.upload),
     // Each member's own size limit (plus room for the multipart wrapping).
     function limitUploadSize(c, next) {
       const { limits } = c.var;
@@ -270,6 +273,7 @@ export const documentsRouter = new Hono<AuthEnv>()
   )
   .get(
     "/:id/search",
+    rateLimit(POLICIES.search),
     zValidator("param", z.object({ id: z.uuid() })),
     zValidator(
       "query",

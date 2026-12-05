@@ -7,6 +7,7 @@ import { env, mailEnabled } from "./lib/env.ts";
 import { childLogger } from "./lib/logger.ts";
 
 const log = childLogger("server");
+import { rateLimitBackend, redis } from "./rate-limit/middleware.ts";
 import { startWorkflowRuntime } from "./workflow/runtime.ts";
 
 const world = await startWorkflowRuntime(
@@ -22,7 +23,12 @@ const server = Bun.serve({
 });
 
 log.info(
-  { port: server.port, mail: mailEnabled ? "enabled" : "disabled", nodeEnv: env.NODE_ENV },
+  {
+    port: server.port,
+    mail: mailEnabled ? "enabled" : "disabled",
+    rateLimits: rateLimitBackend,
+    nodeEnv: env.NODE_ENV,
+  },
   "API listening",
 );
 
@@ -44,6 +50,7 @@ async function shutdown(signal: NodeJS.Signals) {
     await server.stop();
     shutdownPool();
     await queryClient.end();
+    await redis?.close().catch(() => undefined);
     log.info("shutdown complete");
   }
 }

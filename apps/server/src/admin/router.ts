@@ -7,6 +7,8 @@ import { accessRequests, allowedEmails, documents, highlights, session, user } f
 import { isAdminEmail, limitsOf, normalizeEmail } from "../access/utils.ts";
 import { requireAdmin, type AuthEnv } from "../auth/middleware.ts";
 import { DEFAULT_LIMITS, LIMIT_CEILING } from "../documents/limits.ts";
+import { rateLimit } from "../rate-limit/middleware.ts";
+import { POLICIES } from "../rate-limit/policies.ts";
 import { queueMemberEmail } from "../email/dispatch.ts";
 import { env } from "../lib/env.ts";
 
@@ -102,6 +104,7 @@ export const adminRouter = new Hono<AuthEnv>()
   })
   .post(
     "/members",
+    rateLimit(POLICIES.invite),
     zValidator("json", z.object({ email: z.email(), role: role.optional() })),
     async function inviteMember(c) {
       const body = c.req.valid("json");

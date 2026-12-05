@@ -26,7 +26,13 @@ app.use(
     },
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type"],
-    exposeHeaders: ["x-request-id"],
+    exposeHeaders: [
+      "x-request-id",
+      "Retry-After",
+      "RateLimit-Limit",
+      "RateLimit-Remaining",
+      "RateLimit-Reset",
+    ],
     // Session cookies: document routes require a signed-in user.
     credentials: true,
   }),

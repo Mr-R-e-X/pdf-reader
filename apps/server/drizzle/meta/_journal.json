@@ -64,6 +64,20 @@
       "when": 1796469385685,
       "tag": "0008_silky_ikaris",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796470365745,
+      "tag": "0009_complete_victor_mancha",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796471108836,
+      "tag": "0010_thin_pretty_boy",
+      "breakpoints": true
     }
   ]
 }

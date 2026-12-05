@@ -15,6 +15,15 @@ export const envSchema = z
       .regex(/^[a-z][a-z0-9]*$/, "Use lowercase letters and digits, starting with a letter")
       .optional(),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    // Rate-limit state; unset = kept in Postgres instead.
+    REDIS_URL: optionalSetting(
+      z.url({ protocol: /^rediss?$/, error: "Expected a redis:// or rediss:// URL" }),
+    ),
+    // Behind a reverse proxy: take the client IP from X-Forwarded-For (only then).
+    TRUST_PROXY: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
     // Development prints readable lines; "json" forces the production format.
     LOG_FORMAT: optionalSetting(z.enum(["pretty", "json"])),

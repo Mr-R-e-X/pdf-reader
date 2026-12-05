@@ -2,6 +2,8 @@ import type { Context, MiddlewareHandler } from "hono";
 import { accessFor, type Access } from "../access/utils.ts";
 import type { UploadLimits } from "../documents/limits.ts";
 import type { RequestEnv } from "../lib/request-logger.ts";
+import { check } from "../rate-limit/middleware.ts";
+import { POLICIES } from "../rate-limit/policies.ts";
 import { auth } from "../lib/auth.ts";
 
 export type AuthUser = { id: string; name: string; email: string };
@@ -29,6 +31,8 @@ async function loadSession(c: Context<AuthEnv>) {
   return null;
 }
 
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
 /** Signed in, allowed or not. Only the access routes (status, request) use this. */
 export const requireSession: MiddlewareHandler<AuthEnv> = async function requireSession(c, next) {
   const failed = await loadSession(c);
@@ -45,6 +49,11 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async function requireAut
   if (failed) return failed;
   if (c.var.access === "none") {
     return c.json({ error: "You don't have access yet.", code: "access_required" }, 403);
+  }
+  // Every change, on every API, counts against the member's write limit.
+  if (!READ_METHODS.has(c.req.method)) {
+    const refused = await check(c, POLICIES.write, "user");
+    if (refused) return refused;
   }
   return next();
 };

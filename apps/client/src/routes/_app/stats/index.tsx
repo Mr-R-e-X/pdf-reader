@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import ActivityCalendar from "@/components/activity-calendar";
-import { PageContentNarrow, PageHeader } from "@/components/app-shell";
+import { PageContent, PageHeader } from "@/components/app-shell";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StatsDetail } from "@/lib/api";
@@ -21,7 +21,7 @@ function Stats() {
   const detail = useQuery(statsDetailQuery(undefined, WEEKS));
 
   return (
-    <PageContentNarrow>
+    <PageContent>
       <PageHeader title="Stats" />
       {detail.status === "pending" ? (
         <div className="flex flex-col gap-6">
@@ -33,7 +33,7 @@ function Stats() {
         <ErrorMessage message={detail.error.message} onRetry={() => void detail.refetch()} />
       ) : null}
       {detail.status === "success" ? <StatsBody data={detail.data} /> : null}
-    </PageContentNarrow>
+    </PageContent>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import ActivityCalendar from "@/components/activity-calendar";
-import { PageContentNarrow } from "@/components/app-shell";
+import { PageContent } from "@/components/app-shell";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { CalendarDay, NotebookHighlight } from "@/lib/api";
@@ -29,7 +29,7 @@ function Dashboard() {
   const highlights = useQuery(allHighlightsQuery());
 
   return (
-    <PageContentNarrow>
+    <PageContent>
       <DashboardTopRow user={user} isAdmin={isAdmin} />
 
       {summary.status === "pending" ? (
@@ -53,7 +53,7 @@ function Dashboard() {
           />
         </>
       ) : null}
-    </PageContentNarrow>
+    </PageContent>
   );
 }
 

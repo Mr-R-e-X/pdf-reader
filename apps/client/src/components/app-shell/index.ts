@@ -1,2 +1,2 @@
 export { default } from "./app-shell";
-export { PageContent, PageContentNarrow, PageHeader } from "./page";
+export { PageContent, PageHeader } from "./page";

@@ -1,30 +1,15 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 
-type ContentBaseProps = React.PropsWithChildren<{ width: string }>;
-
-// Shared page frame: centered column with room for the dock at the bottom.
-function ContentBase({ width, children }: ContentBaseProps) {
+/**
+ * The page column for every page with the dock (dashboard, library, notebook,
+ * stats, members): one width everywhere, centered, with room for the dock.
+ */
+export function PageContent({ children }: React.PropsWithChildren) {
   return (
-    <main
-      className={cn(
-        "mx-auto w-full px-5 pt-7 pb-32 sm:px-[clamp(20px,5vw,48px)] sm:pt-14 sm:pb-40",
-        width,
-      )}
-    >
+    <main className="mx-auto w-full max-w-[820px] px-5 pt-7 pb-32 sm:px-[clamp(20px,5vw,48px)] sm:pt-14 sm:pb-40">
       {children}
     </main>
   );
-}
-
-/** Wide page column (library, notebook). */
-export function PageContent({ children }: React.PropsWithChildren) {
-  return <ContentBase width="max-w-[1120px]">{children}</ContentBase>;
-}
-
-/** Narrow page column (dashboard, stats). */
-export function PageContentNarrow({ children }: React.PropsWithChildren) {
-  return <ContentBase width="max-w-[820px]">{children}</ContentBase>;
 }
 
 type PageHeaderProps = {

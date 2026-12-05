@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PageContentNarrow, PageHeader } from "@/components/app-shell";
+import { PageContent, PageHeader } from "@/components/app-shell";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/session";
@@ -26,7 +26,7 @@ function Members() {
   const requests = useQuery(accessRequestsQuery());
 
   return (
-    <PageContentNarrow>
+    <PageContent>
       <PageHeader title="Members" />
       <InviteForm members={members.data?.members ?? []} />
 
@@ -42,6 +42,6 @@ function Members() {
         <ErrorMessage message={members.error.message} onRetry={() => void members.refetch()} />
       ) : null}
       {members.status === "success" ? <MemberList {...members.data} /> : null}
-    </PageContentNarrow>
+    </PageContent>
   );
 }

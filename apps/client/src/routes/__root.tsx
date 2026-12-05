@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 
+import { Toaster } from "@/components/ui/sonner";
 import appCss from "../styles.css?url";
 
 // UI and reading faces. Browsers only download the faces a page actually uses.
@@ -42,7 +43,7 @@ function RootDocument({ children }: React.PropsWithChildren) {
       </head>
       <body className="min-h-dvh">
         {children}
-
+        <Toaster />
         <Scripts />
       </body>
     </html>

@@ -24,13 +24,13 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function Dashboard() {
-  const { user } = Route.useRouteContext();
+  const { user, isAdmin } = Route.useRouteContext();
   const summary = useQuery(statsSummaryQuery());
   const highlights = useQuery(allHighlightsQuery());
 
   return (
     <PageContentNarrow>
-      <DashboardTopRow user={user} />
+      <DashboardTopRow user={user} isAdmin={isAdmin} />
 
       {summary.status === "pending" ? (
         <div className="flex flex-col gap-6">

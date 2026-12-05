@@ -1,11 +1,20 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import NotFound from "./components/not-found";
-import { ApiError } from "./lib/api";
+import { ApiError, isAccessRequired } from "./lib/api";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
+  // Access was revoked mid-visit: any 403 "access_required" sends them to /access.
+  function onError(error: unknown) {
+    if (!isAccessRequired(error)) return;
+    queryClient.removeQueries({ queryKey: ["access"] });
+    void router.navigate({ to: "/access", replace: true });
+  }
+
   const queryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {
         // 4xx answers (not found, forbidden, invalid) won't change on retry.

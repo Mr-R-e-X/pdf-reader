@@ -116,9 +116,16 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Machine-readable reason, e.g. "access_required" when not on the allowlist. */
+    readonly code?: string,
   ) {
     super(message);
   }
+}
+
+/** The signed-in account isn't allowed in (yet). */
+export function isAccessRequired(error: unknown) {
+  return error instanceof ApiError && error.status === 403 && error.code === "access_required";
 }
 
 export function fetchLibrary(signal?: AbortSignal) {
@@ -243,8 +250,8 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: "include",
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(body?.error ?? defaultError(res.status), res.status);
+    const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw new ApiError(body?.error ?? defaultError(res.status), res.status, body?.code);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -330,6 +337,120 @@ export function fetchReadingRate(signal?: AbortSignal) {
 
 export function fetchAllHighlights(signal?: AbortSignal) {
   return apiRequest<{ highlights: NotebookHighlight[] }>(`/api/highlights`, { signal });
+}
+
+// ---- Access and members (invite-only) ----
+
+export type Access = "admin" | "member" | "none";
+export type AccessRequestStatus = "pending" | "approved" | "denied";
+
+/** How large a PDF someone may add (per member; set by the admin). */
+export type UploadLimits = { maxPdfSizeMb: number; maxPdfPages: number };
+
+export type AccessInfo = {
+  user: { id: string; name: string; email: string };
+  access: Access;
+  /** Their upload limits; null without access. */
+  limits: UploadLimits | null;
+  /** Only for users without access: their request, if they've sent one. */
+  request: { status: AccessRequestStatus; createdAt: string } | null;
+};
+
+export type Member = {
+  email: string;
+  role: "admin" | "member";
+  createdAt: string | null;
+  /** Null until the person signs in for the first time. */
+  name: string | null;
+  image: string | null;
+  lastSeenAt: string | null;
+  /** What deleting the account would remove. */
+  documentCount?: number;
+  highlightCount?: number;
+  /** Their own limits; null = following the default. */
+  maxPdfSizeMb: number | null;
+  maxPdfPages: number | null;
+  /** What actually applies to them. */
+  limits: UploadLimits;
+  /** The configured admin: pinned, can't be changed or removed. */
+  owner: boolean;
+};
+
+export type AccessRequest = {
+  id: string;
+  email: string;
+  name: string;
+  image: string | null;
+  message: string | null;
+  status: AccessRequestStatus;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export function fetchMyAccess(signal?: AbortSignal) {
+  return apiRequest<AccessInfo>("/api/access/me", { signal });
+}
+
+export function requestAccess(message?: string) {
+  return apiRequest<{ request: AccessInfo["request"] }>(
+    "/api/access/requests",
+    json("POST", { message: message || undefined }),
+  );
+}
+
+export type MembersResponse = {
+  members: Member[];
+  /** Limits for members without their own. */
+  defaults: UploadLimits;
+  /** The most the admin can grant. */
+  ceiling: UploadLimits;
+};
+
+export function fetchMembers(signal?: AbortSignal) {
+  return apiRequest<MembersResponse>("/api/admin/members", { signal });
+}
+
+/** Set a member's own limits; null puts that one back on the default. */
+export function updateMemberLimits(
+  email: string,
+  limits: { maxPdfSizeMb: number | null; maxPdfPages: number | null },
+) {
+  return apiRequest<{ member: unknown }>(`/api/admin/members/${enc(email)}`, json("PATCH", limits));
+}
+
+/** What happened to the welcome email: on its way, mail not set up, or couldn't be queued. */
+export type EmailOutcome = "queued" | "disabled" | "failed";
+
+export function inviteMember(email: string) {
+  return apiRequest<{ member: Member; email: EmailOutcome }>(
+    "/api/admin/members",
+    json("POST", { email }),
+  );
+}
+
+/** "revoke": off the allowlist, library kept. "delete": also deletes their account and data. */
+export type RemoveMode = "revoke" | "delete";
+
+export function removeMember(email: string, mode: RemoveMode) {
+  return apiRequest<{ email: string; mode: RemoveMode; deletedAccount: boolean }>(
+    `/api/admin/members/${enc(email)}?mode=${mode}`,
+    { method: "DELETE" },
+  );
+}
+
+export function fetchAccessRequests(signal?: AbortSignal) {
+  return apiRequest<{ requests: AccessRequest[] }>("/api/admin/requests?status=pending", {
+    signal,
+  });
+}
+
+export function decideAccessRequest(id: string, decision: "approve" | "deny") {
+  return apiRequest<{ ok: true; email?: EmailOutcome }>(
+    `/api/admin/requests/${enc(id)}/${decision}`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 function defaultError(status: number): string {

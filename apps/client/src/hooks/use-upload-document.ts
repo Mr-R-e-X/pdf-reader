@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { uploadDocument } from "@/lib/api";
+import { isTooLarge, tooLargeMessage } from "@/lib/limits";
+import { myAccessQuery } from "@/queries/access";
 
 export const NOT_A_PDF = "Only PDF files can be added.";
 
 /**
  * Upload a PDF and refresh everything that lists documents. Anything that
- * isn't a real PDF is refused before it's sent (the server checks again).
+ * isn't a real PDF, or is too large, is refused before it's sent (the server
+ * checks again, and also checks the page count).
  */
 export function useUploadDocument() {
   const queryClient = useQueryClient();
@@ -13,6 +16,9 @@ export function useUploadDocument() {
     mutationKey: ["upload-document"],
     mutationFn: async (file: File) => {
       if (!(await isPdfFile(file))) throw new Error(NOT_A_PDF);
+      // The member's own size limit (the page limit needs the server to read the file).
+      const { limits } = await queryClient.ensureQueryData(myAccessQuery());
+      if (limits && isTooLarge(file, limits)) throw new Error(tooLargeMessage(limits));
       return uploadDocument(file);
     },
     onSuccess: () =>

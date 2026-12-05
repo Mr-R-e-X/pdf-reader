@@ -18,7 +18,7 @@ export const Route = createFileRoute("/read/$documentId/")({
   ssr: false,
   validateSearch: (search: Record<string, unknown>): ReaderSearch =>
     typeof search.at === "string" && /^\d+:\d+$/.test(search.at) ? { at: search.at } : {},
-  beforeLoad: async ({ location }) => ({ user: await requireUser(location.href) }),
+  beforeLoad: ({ context, location }) => requireUser(context.queryClient, location.href),
   loaderDeps: ({ search }) => ({ at: search.at }),
   loader: async ({ context, params, deps }) => {
     const { queryClient } = context;

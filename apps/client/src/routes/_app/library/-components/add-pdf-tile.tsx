@@ -1,13 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useUploadDocument } from "@/hooks/use-upload-document";
+import { limitsHint } from "@/lib/limits";
 import { cn } from "@/lib/utils";
+import { myAccessQuery } from "@/queries/access";
 
 /** First grid tile: drop a PDF on it, or click to browse. */
 export default function AddPdfTile() {
   const input = useRef<HTMLInputElement>(null);
   const upload = useUploadDocument();
   const [dragging, setDragging] = useState(false);
+  const limits = useQuery(myAccessQuery()).data?.limits;
   // The upload hook refuses anything that isn't a real PDF.
   function send(file: File | undefined) {
     if (file) upload.mutate(file);
@@ -54,6 +58,7 @@ export default function AddPdfTile() {
           {upload.isPending ? "Uploading…" : "Add a PDF"}
         </b>
         <span className="text-xs text-fg-muted">Drop it here or browse</span>
+        {limits ? <span className="text-xs text-fg-muted/80">{limitsHint(limits)}</span> : null}
       </button>
       {error ? (
         <p role="alert" className="mt-2 text-xs text-danger">

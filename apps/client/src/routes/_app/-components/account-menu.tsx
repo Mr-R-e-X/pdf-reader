@@ -1,7 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { LogOut } from "lucide-react";
-import { useState } from "react";
+import { LogOut, Users } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,33 +9,25 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/lib/auth-client";
+import { useSignOut } from "@/hooks/use-sign-out";
+import { accessRequestsQuery } from "@/queries/access";
 
 type AccountMenuProps = {
   user: { name?: string | null; email: string };
+  /** Shows "Members" (with the number of waiting requests). */
+  isAdmin?: boolean;
 };
 
-/** Avatar button with the signed-in account and sign-out. */
-export default function AccountMenu({ user }: AccountMenuProps) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [error, setError] = useState(false);
-  const label = user.name || user.email;
+const ITEM =
+  "gap-3 rounded-control px-2.5 py-1 text-fg-secondary focus:bg-soft focus:text-fg [&_svg]:text-fg-muted focus:[&_svg]:text-fg";
 
-  async function signOut() {
-    setError(false);
-    try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        setError(true);
-        return;
-      }
-      queryClient.clear();
-      await navigate({ to: "/login", replace: true });
-    } catch {
-      setError(true);
-    }
-  }
+/** Avatar button with the signed-in account, members (admin) and sign-out. */
+export default function AccountMenu({ user, isAdmin = false }: AccountMenuProps) {
+  const navigate = useNavigate();
+  const signOut = useSignOut();
+  const requests = useQuery({ ...accessRequestsQuery(), enabled: isAdmin });
+  const waiting = requests.data?.length ?? 0;
+  const label = user.name || user.email;
 
   const initial = label.slice(0, 1).toUpperCase();
 
@@ -71,19 +62,32 @@ export default function AccountMenu({ user }: AccountMenuProps) {
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
-        {/* Icon centered under the avatar, label in line with the name. */}
-        <DropdownMenuItem
-          onClick={() => void signOut()}
-          className="gap-3 rounded-control px-2.5 py-1 text-fg-secondary focus:bg-soft focus:text-fg [&_svg]:text-fg-muted focus:[&_svg]:text-fg"
-        >
+        {/* Icons centered under the avatar, labels in line with the name. */}
+        {isAdmin ? (
+          <DropdownMenuItem onClick={() => void navigate({ to: "/members" })} className={ITEM}>
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+              <Users />
+            </span>
+            Members
+            {waiting > 0 ? (
+              <span
+                aria-label={`${waiting} waiting`}
+                className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-xs font-medium text-fg-inverse tabular-nums"
+              >
+                {waiting}
+              </span>
+            ) : null}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem onClick={() => signOut.mutate()} className={ITEM}>
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
             <LogOut />
           </span>
           Sign out
         </DropdownMenuItem>
-        {error ? (
+        {signOut.isError ? (
           <p role="alert" className="px-2.5 pt-1 pb-2 text-xs text-danger">
-            Couldn’t sign out. Please try again.
+            {signOut.error.message}
           </p>
         ) : null}
       </DropdownMenuContent>

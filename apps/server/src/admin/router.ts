@@ -123,6 +123,7 @@ export const adminRouter = new Hono<AuthEnv>()
           and(eq(sql`lower(${accessRequests.email})`, email), eq(accessRequests.status, "pending")),
         );
       const sent = await queueMemberEmail("invited", created.email, inviter(c.var.user));
+      audit(c.var, "member invited", { email, role: created.role, emailDelivery: sent });
       return c.json({ member: created, email: sent }, 201);
     },
   )
@@ -139,6 +140,7 @@ export const adminRouter = new Hono<AuthEnv>()
         .where(eq(allowedEmails.email, email))
         .returning();
       if (!updated) return c.json({ error: "Not a member." }, 404);
+      audit(c.var, "member updated", { email, changes: c.req.valid("json") });
       return c.json({ member: updated });
     },
   )
@@ -166,6 +168,7 @@ export const adminRouter = new Hono<AuthEnv>()
         return { email, mode, deletedAccount: deleted.length > 0 };
       });
       if (!result) return c.json({ error: "Not a member." }, 404);
+      audit(c.var, "member removed", result);
       return c.json(result);
     },
   )
@@ -211,6 +214,11 @@ export const adminRouter = new Hono<AuthEnv>()
     });
     if (!approved) return c.json({ error: "Request not found." }, 404);
     const email = await queueMemberEmail("approved", approved.email, inviter(c.var.user));
+    audit(c.var, "access request approved", {
+      requestId: id,
+      email: approved.email,
+      emailDelivery: email,
+    });
     return c.json({ ok: true, email });
   })
   .post("/requests/:id/deny", zValidator("param", idParam), async function deny(c) {
@@ -219,12 +227,25 @@ export const adminRouter = new Hono<AuthEnv>()
       .update(accessRequests)
       .set({ status: "denied", decidedAt: new Date() })
       .where(eq(accessRequests.id, id))
-      .returning({ id: accessRequests.id });
+      .returning({ id: accessRequests.id, email: accessRequests.email });
     if (!denied) return c.json({ error: "Request not found." }, 404);
+    audit(c.var, "access request denied", { requestId: id, email: denied.email });
     return c.json({ ok: true });
   });
 
 /** How the admin is named in emails: their Google name, else their address. */
 function inviter(user: { name: string; email: string }) {
   return user.name.trim() || user.email;
+}
+
+/**
+ * Admin actions, marked `audit: true` so they can be filtered into an audit
+ * trail (who changed whose access, and when).
+ */
+function audit(
+  vars: { log: AuthEnv["Variables"]["log"]; user: { email: string } },
+  msg: string,
+  fields: Record<string, unknown>,
+) {
+  vars.log.info({ audit: true, actor: vars.user.email, ...fields }, msg);
 }

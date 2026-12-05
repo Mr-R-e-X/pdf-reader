@@ -15,6 +15,10 @@ export const envSchema = z
       .regex(/^[a-z][a-z0-9]*$/, "Use lowercase letters and digits, starting with a letter")
       .optional(),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    LOG_LEVEL: optionalSetting(
+      z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]),
+    ),
     // Worker threads per PDF parse; unset = cores - 1 (max 8), 1 = sequential.
     PDF_PARSE_CONCURRENCY: optionalSetting(z.coerce.number().int().min(1).max(64)),
     APP_ORIGIN: httpUrl.transform((url) => new URL(url).origin).default("http://localhost:5173"),

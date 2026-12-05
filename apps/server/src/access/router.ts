@@ -39,6 +39,7 @@ export const accessRouter = new Hono<AuthEnv>()
           },
         })
         .returning({ status: accessRequests.status, createdAt: accessRequests.createdAt });
+      c.var.log.info({ email: user.email, hasNote: Boolean(message) }, "access requested");
       return c.json({ request }, 201);
     },
   );

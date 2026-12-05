@@ -18,6 +18,7 @@ import {
   documentUploads,
 } from "#db/schema";
 import { env } from "../lib/env.ts";
+import { childLogger } from "../lib/logger.ts";
 import { isReaderFacing, LIMIT_CEILING, tooManyPagesError, UNREADABLE_PDF } from "./limits.ts";
 
 const BLOCK_INSERT_BATCH = 1_000;
@@ -43,7 +44,29 @@ export async function processPdfUpload(uploadId: string) {
 async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
   "use step";
 
-  await db.transaction(async (tx) => {
+  const log = childLogger("pdf-processing", { uploadId, runId: workflowRunId });
+  const started = performance.now();
+  try {
+    const result = await savePdf(uploadId, workflowRunId);
+    if (result) {
+      log.info({ ...result, durationMs: Math.round(performance.now() - started) }, "PDF processed");
+    } else {
+      log.info("PDF processing skipped: already done or superseded");
+    }
+  } catch (error) {
+    // Logged per attempt; the runtime retries the step (see maxRetries).
+    log.error(
+      { err: error, durationMs: Math.round(performance.now() - started) },
+      "PDF processing attempt failed",
+    );
+    throw error;
+  }
+}
+parseAndSavePdf.maxRetries = 3;
+
+/** Parse the PDF and save everything in one transaction; null when there's nothing to do. */
+async function savePdf(uploadId: string, workflowRunId: string) {
+  return db.transaction(async (tx) => {
     const [upload] = await tx
       .select()
       .from(documentUploads)
@@ -51,7 +74,7 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
       .for("update");
 
     // A retry after commit, or a run orphaned before dispatch committed, has no work to do.
-    if (!upload?.pdf || upload.workflowRunId !== workflowRunId) return;
+    if (!upload?.pdf || upload.workflowRunId !== workflowRunId) return null;
 
     const pageBlocks: Array<{ pageNumber: number; blocks: PageBlock[]; figures: PageFigure[] }> =
       [];
@@ -157,13 +180,22 @@ async function parseAndSavePdf(uploadId: string, workflowRunId: string) {
     }
 
     await tx.update(documentUploads).set({ pdf: null }).where(eq(documentUploads.id, upload.id));
+    return {
+      pageCount: pageBlocks.length,
+      blockCount: blocks.length,
+      figureCount: blocks.filter((b) => b.figure).length,
+      hasThumbnail: Boolean(thumbnail),
+    };
   });
 }
-parseAndSavePdf.maxRetries = 3;
 
 async function recordUploadFailure(uploadId: string, workflowRunId: string, error: string) {
   "use step";
 
+  childLogger("pdf-processing", { uploadId, runId: workflowRunId }).warn(
+    { reason: error },
+    "PDF processing failed",
+  );
   await db
     .update(documentUploads)
     .set({ pdf: null, error })

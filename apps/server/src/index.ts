@@ -3,7 +3,10 @@ import { shutdownPool } from "@pdf-reader/pdf-reader";
 import { queryClient } from "#db/client";
 import { dispatchPdfUploads } from "./documents/dispatcher.ts";
 import { LIMIT_CEILING, MIB } from "./documents/limits.ts";
-import { env } from "./lib/env.ts";
+import { env, mailEnabled } from "./lib/env.ts";
+import { childLogger } from "./lib/logger.ts";
+
+const log = childLogger("server");
 import { startWorkflowRuntime } from "./workflow/runtime.ts";
 
 const world = await startWorkflowRuntime(
@@ -18,13 +21,21 @@ const server = Bun.serve({
   maxRequestBodySize: (LIMIT_CEILING.maxPdfSizeMb + 1) * MIB,
 });
 
-console.log(`API listening on http://localhost:${server.port}`);
+log.info(
+  { port: server.port, mail: mailEnabled ? "enabled" : "disabled", nodeEnv: env.NODE_ENV },
+  "API listening",
+);
+
+// Last-resort reporting: anything unhandled is logged before Bun decides what to do.
+process.on("unhandledRejection", (reason) => log.error({ err: reason }, "unhandled rejection"));
+process.on("uncaughtException", (error) => log.fatal({ err: error }, "uncaught exception"));
 
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 
-async function shutdown() {
+async function shutdown(signal: NodeJS.Signals) {
   if (dispatcher.signal.aborted) return;
+  log.info({ signal }, "shutting down");
   dispatcher.abort();
   try {
     await dispatching;
@@ -33,5 +44,6 @@ async function shutdown() {
     await server.stop();
     shutdownPool();
     await queryClient.end();
+    log.info("shutdown complete");
   }
 }

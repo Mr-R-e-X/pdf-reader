@@ -1,5 +1,6 @@
 import { start } from "workflow/api";
 import { mailEnabled } from "../lib/env.ts";
+import { childLogger } from "../lib/logger.ts";
 import type { MemberEmailKind } from "./templates.ts";
 import { sendMemberEmail } from "./workflow.ts";
 
@@ -12,12 +13,17 @@ export async function queueMemberEmail(
   to: string,
   invitedBy: string,
 ): Promise<EmailOutcome> {
-  if (!mailEnabled) return "disabled";
+  const log = childLogger("email", { kind, to });
+  if (!mailEnabled) {
+    log.warn("email skipped: SMTP isn't configured");
+    return "disabled";
+  }
   try {
-    await start(sendMemberEmail, [kind, to, invitedBy]);
+    const run = await start(sendMemberEmail, [kind, to, invitedBy]);
+    log.info({ runId: run.runId }, "email queued");
     return "queued";
   } catch (error) {
-    console.error(`Couldn’t queue the ${kind} email`, error);
+    log.error({ err: error }, "couldn’t queue email");
     return "failed";
   }
 }

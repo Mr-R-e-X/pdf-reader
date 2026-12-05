@@ -8,9 +8,12 @@ import { db } from "#db/client";
 import { documentsRouter } from "./documents/router.ts";
 import { highlightsRouter } from "./highlights/router.ts";
 import { appOrigin } from "./lib/env.ts";
+import { handleError, requestLogger, type RequestEnv } from "./lib/request-logger.ts";
 import { statsRouter } from "./stats/router.ts";
 
-const app = new Hono().route("/api/auth", authRouter);
+// The request logger comes first so it also sees the auth routes.
+const app = new Hono<RequestEnv>().use(requestLogger).route("/api/auth", authRouter);
+app.onError(handleError);
 
 app.use(
   "*",
@@ -23,6 +26,7 @@ app.use(
     },
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type"],
+    exposeHeaders: ["x-request-id"],
     // Session cookies: document routes require a signed-in user.
     credentials: true,
   }),

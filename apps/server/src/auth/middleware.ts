@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { accessFor, type Access } from "../access/utils.ts";
 import type { UploadLimits } from "../documents/limits.ts";
+import type { RequestEnv } from "../lib/request-logger.ts";
 import { auth } from "../lib/auth.ts";
 
 export type AuthUser = { id: string; name: string; email: string };
@@ -9,7 +10,9 @@ export type AuthUser = { id: string; name: string; email: string };
  * Hono env for signed-in routes: `c.var.user` is the user, `c.var.access`
  * what they may do, `c.var.limits` how large a PDF they may add.
  */
-export type AuthEnv = { Variables: { user: AuthUser; access: Access; limits: UploadLimits } };
+export type AuthEnv = {
+  Variables: RequestEnv["Variables"] & { user: AuthUser; access: Access; limits: UploadLimits };
+};
 
 /** Sets `user` and `access`, or returns the error response for a signed-out request. */
 async function loadSession(c: Context<AuthEnv>) {

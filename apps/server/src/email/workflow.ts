@@ -1,5 +1,6 @@
 import { FatalError } from "workflow";
 import { appOrigin, mailEnabled } from "../lib/env.ts";
+import { childLogger } from "../lib/logger.ts";
 import { sendEmail } from "./mailer.ts";
 import { memberEmail, type MemberEmailKind } from "./templates.ts";
 
@@ -18,6 +19,19 @@ async function deliverMemberEmail(kind: MemberEmailKind, to: string, invitedBy: 
 
   // Settings won't appear between retries; stop instead of retrying.
   if (!mailEnabled) throw new FatalError("Outgoing mail isn't configured (SMTP_* settings).");
+  const log = childLogger("email", { kind, to });
   const signInUrl = new URL("/login", appOrigin).href;
-  return sendEmail(memberEmail({ kind, to, invitedBy, signInUrl }));
+  const started = performance.now();
+  try {
+    const sent = await sendEmail(memberEmail({ kind, to, invitedBy, signInUrl }));
+    log.info(
+      { messageId: sent.messageId, durationMs: Math.round(performance.now() - started) },
+      "email sent",
+    );
+    return sent;
+  } catch (error) {
+    // Logged per attempt; the workflow runtime retries the step.
+    log.error({ err: error }, "email send failed");
+    throw error;
+  }
 }

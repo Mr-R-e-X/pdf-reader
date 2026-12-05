@@ -63,7 +63,7 @@ export const documentsRouter = new Hono<AuthEnv>()
       })(c, next);
     },
     async function uploadDocument(c) {
-      const { limits } = c.var;
+      const { limits, log } = c.var;
       const body = await c.req.parseBody();
       const file = body["file"];
 
@@ -71,19 +71,26 @@ export const documentsRouter = new Hono<AuthEnv>()
         return c.json({ error: "Expected multipart field `file`" }, 400);
       }
 
+      const fileFields = { filename: file.name, sizeBytes: file.size };
       if (file.size > limits.maxPdfSizeMb * MIB) {
+        log.info({ ...fileFields, reason: "too_large", limits }, "upload rejected");
         return c.json({ error: tooLargeError(limits) }, 413);
       }
 
       const pdf = Buffer.from(await file.arrayBuffer());
       if (!isPdfUpload(file.name, file.type, pdf)) {
+        log.info({ ...fileFields, reason: "not_pdf", type: file.type }, "upload rejected");
         return c.json({ error: "Only PDF files can be added." }, 415);
       }
 
       // Refuse oversized books now, not after they've waited in the queue.
       const pageCount = await countPdfPages(pdf).catch(() => null);
-      if (pageCount === null) return c.json({ error: UNREADABLE_PDF }, 422);
+      if (pageCount === null) {
+        log.info({ ...fileFields, reason: "unreadable" }, "upload rejected");
+        return c.json({ error: UNREADABLE_PDF }, 422);
+      }
       if (pageCount > limits.maxPdfPages) {
+        log.info({ ...fileFields, reason: "too_many_pages", pageCount, limits }, "upload rejected");
         return c.json({ error: tooManyPagesError(pageCount, limits.maxPdfPages) }, 413);
       }
 
@@ -97,6 +104,7 @@ export const documentsRouter = new Hono<AuthEnv>()
         .returning({ id: documentUploads.id });
 
       if (!upload) return c.json({ error: "Couldn’t queue the PDF" }, 500);
+      log.info({ ...fileFields, uploadId: upload.id, pageCount }, "upload queued");
 
       return c.json({ id: upload.id }, 202, { Location: `/api/documents/${upload.id}/status` });
     },
@@ -408,6 +416,7 @@ export const documentsRouter = new Hono<AuthEnv>()
           .returning({ id: documentUploads.id });
       });
       if (deleted.length === 0) return c.json({ error: "Not found" }, 404);
+      c.var.log.info({ documentId: id }, "document deleted");
       return c.body(null, 204);
     },
   )

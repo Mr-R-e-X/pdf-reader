@@ -16,6 +16,8 @@ export const envSchema = z
       .optional(),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    // Development prints readable lines; "json" forces the production format.
+    LOG_FORMAT: optionalSetting(z.enum(["pretty", "json"])),
     LOG_LEVEL: optionalSetting(
       z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]),
     ),

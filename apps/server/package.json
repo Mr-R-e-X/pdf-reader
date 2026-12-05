@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "bun run workflow:build && bun --watch --env-file=.env --preload ./scripts/workflow-preload.ts src/index.ts",
     "build": "bun run workflow:build && bun scripts/build-server.ts",
-    "dev:pretty": "bun run dev | pino-pretty --translateTime SYS:HH:MM:ss --ignore service,env,pid,hostname",
     "start": "NODE_ENV=production bun --env-file=.env build/index.js",
     "workflow:build": "node scripts/build-workflows.mjs",
     "workflow:setup": "bun --env-file=.env -e 'await import(\"@workflow/world-postgres/cli\").then(({ setupDatabase }) => setupDatabase())'",
@@ -29,6 +28,7 @@
     "hono": "^4.9.6",
     "nodemailer": "^7",
     "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
     "postgres": "^3.4.7",
     "workflow": "5.2.2",
     "zod": "^4.6.7"
@@ -39,7 +39,6 @@
     "@workflow/builders": "5.0.5",
     "drizzle-kit": "^0.31.4",
     "pdf-lib": "^1.17.1",
-    "pino-pretty": "^13.2.0",
     "typescript": "^5.9.3"
   }
 }

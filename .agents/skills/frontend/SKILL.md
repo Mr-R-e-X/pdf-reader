@@ -24,7 +24,7 @@ Apply these conventions for all work in `apps/client/src/`.
 13. **Stories are opt-in** — never create a `*.stories.tsx` unless the user asks. If a story seems important, confirm with the user first.
 14. **Theme tokens** — style with theme utilities (`bg-surface`, `text-fg-secondary`, `rounded-control`, …); never hardcode hex colors. Buttons via `Button` from `@/components/ui/button`. See [theme.md](references/theme.md).
 15. **Font sizes come from Tailwind's type scale only** — never an arbitrary size such as `text-[10px]`, `text-[13px]` or `text-[15px]`. Use `text-sm` for body text, labels, controls and small buttons, `text-xs` (the minimum, 12px) for muted metadata such as timestamps, counts, badges, captions and IDs, and `text-base` and up for titles. This holds for badges, avatars and mono text too.
-16. **Page layout** — authenticated pages render `<PageHeader title tabs? />` and `<PageContent>` from `@/components/app-shell`; never their own `h1`, page description or `max-w`/padding container. The title (and optional underline `TabsList`) portal into the sticky app-shell bar, which shares `PAGE_CONTAINER` with the content so edges line up.
+16. **Page layout** — authenticated pages render inside the `_app` layout (`AppShell`: `#app-scroll` viewport + floating dock). Use `PageHeader title actions?` and `PageContent` / `PageContentNarrow` from `@/components/app-shell`; never your own `max-w`/padding container. There is no sticky top bar.
 17. **Tables are open and dense** — `@/components/ui/table` with no card wrapper, 40px rows, flush edge cells and `TableSortButton` for sorting. See [theme.md#tables](references/theme.md#tables).
 18. **Scrolling** — never a bare `overflow-auto` for a user-visible scroll region; use `ScrollArea` from `@/components/ui/scroll-area`. The page scrolls inside the app shell's `#app-scroll` viewport, not `window`: read scroll state from it (or its `data-overflow-*` attributes, e.g. `group-data-overflow-y-start/scroll:`), never `window.scrollY`.
 19. **Minimal by default** — lists, rows, row actions and inputs follow [minimalism.md](references/minimalism.md) (Linear / ChatGPT style: no container chrome, single-line rows, actions hidden until hover). Update that file whenever a new minimal pattern is agreed.
@@ -55,13 +55,13 @@ src/components/notification-card/
 **index.ts** always re-exports the default:
 
 ```ts
-export { default } from './notification-card'
+export { default } from "./notification-card";
 ```
 
 **Import** via the directory (not the inner file):
 
 ```tsx
-import NotificationCard from '@/components/notification-card'
+import NotificationCard from "@/components/notification-card";
 ```
 
 Private sub-components for a shared component stay in the same directory, or in a `components/` subfolder when there are many:
@@ -101,9 +101,9 @@ Colocate the props type in the same file as the component. Name it after the com
 
 ```tsx
 type NotificationCardProps = {
-  notification: Notification
-  title: React.ReactNode
-}
+  notification: Notification;
+  title: React.ReactNode;
+};
 
 export default function NotificationCard({ notification, title }: NotificationCardProps) {
   // ...
@@ -117,8 +117,8 @@ When the component accepts `children`, wrap the props object with `React.PropsWi
 ```tsx
 // ✅ Correct
 type AppShellProps = React.PropsWithChildren<{
-  user: User
-}>
+  user: User;
+}>;
 
 export default function AppShell({ user, children }: AppShellProps) {
   // ...
@@ -128,9 +128,9 @@ export default function AppShell({ user, children }: AppShellProps) {
 ```tsx
 // ❌ Wrong — do not declare children on the props object
 type AppShellProps = {
-  user: User
-  children?: React.ReactNode
-}
+  user: User;
+  children?: React.ReactNode;
+};
 ```
 
 ### Rules
@@ -190,9 +190,9 @@ function UpdatePasswordFormSkeleton() {
 Use `lucide-react` for every icon. **Never** use `@solar-icons/react` or any other icon package.
 
 ```tsx
-import { Bell, Plus, Settings } from 'lucide-react'
+import { Bell, Plus, Settings } from "lucide-react";
 
-<Button icon={<Plus />}>New</Button>
+<Button icon={<Plus />}>New</Button>;
 ```
 
 - Import named icons in PascalCase from the package root.
@@ -236,7 +236,7 @@ export default function NotificationCard({ notification, title }: NotificationCa
     <div className="mt-6 mb-4 relative top-2 w-full border rounded-xl p-4">
       <div>{title}</div>
     </div>
-  )
+  );
 }
 
 // GOOD — card owns only its own chrome; parent controls layout
@@ -246,30 +246,26 @@ export default function NotificationCard({
   className,
 }: NotificationCardProps) {
   return (
-    <div className={`w-full border rounded-xl p-4 flex gap-3 ${className ?? ''}`}>
+    <div className={`w-full border rounded-xl p-4 flex gap-3 ${className ?? ""}`}>
       <div>{title}</div>
     </div>
-  )
+  );
 }
 ```
 
 **Parent** (notifications page):
 
 ```tsx
-;<div className="space-y-3">
+<div className="space-y-3">
   {notifications.map((notification) => (
-    <NotificationCard
-      key={notification.id}
-      notification={notification}
-      title={notification.type}
-    />
+    <NotificationCard key={notification.id} notification={notification} title={notification.type} />
   ))}
-</div>
+</div>;
 
 {
   /* or one-off placement via className from parent */
 }
-;<NotificationCard className="mt-4" notification={notification} title="…" />
+<NotificationCard className="mt-4" notification={notification} title="…" />;
 ```
 
 Expose `className` on the props so parents can adjust placement when a wrapper is not enough — but never hardcode external layout inside the component.
@@ -281,23 +277,23 @@ Never pass an anonymous arrow (`() => {}`) to `useEffect` or `useLayoutEffect`. 
 ```tsx
 // ❌ Wrong — anonymous callback
 useEffect(() => {
-  editor.setEditable(editable)
-}, [editor, editable])
+  editor.setEditable(editable);
+}, [editor, editable]);
 
 // ✅ Correct — name describes the purpose
 useEffect(
   function syncEditable() {
-    editor.setEditable(editable)
+    editor.setEditable(editable);
   },
   [editor, editable],
-)
+);
 ```
 
 ```tsx
 // Cleanup-only effects still get a name for the whole effect
 useEffect(function clearSkipObserverTimerOnUnmount() {
-  return () => window.clearTimeout(skipObserverTimerRef.current)
-}, [])
+  return () => window.clearTimeout(skipObserverTimerRef.current);
+}, []);
 ```
 
 ### Naming
@@ -332,32 +328,32 @@ Query modules export keys, types, `queryFn`s, and `ensureQueryData` helpers. The
 **1. Query module** (`src/queries/notifications.ts`):
 
 ```ts
-import { apiClient, getDataOrThrow } from '@/lib/api'
-import { queryClient } from '@/lib/query'
+import { apiClient, getDataOrThrow } from "@/lib/api";
+import { queryClient } from "@/lib/query";
 
-export const NOTIFICATIONS_KEY = ['notifications']
+export const NOTIFICATIONS_KEY = ["notifications"];
 
 export function getNotificationsFromQueryClient() {
   return queryClient.ensureQueryData({
     queryKey: NOTIFICATIONS_KEY,
     queryFn: () => getDataOrThrow(apiClient.api.notification.$get({ query: {} })),
-  })
+  });
 }
 ```
 
 **2. Route loader**:
 
 ```tsx
-export const Route = createFileRoute('/_app/notifications')({
+export const Route = createFileRoute("/_app/notifications")({
   loader: () => getNotificationsFromQueryClient(),
   pendingComponent: NotificationsPageSkeleton,
   component: NotificationsPage,
-})
+});
 
 function NotificationsPage() {
-  const { notifications } = Route.useLoaderData()
+  const { notifications } = Route.useLoaderData();
 
-  return <NotificationList notifications={notifications} />
+  return <NotificationList notifications={notifications} />;
 }
 ```
 
@@ -367,38 +363,38 @@ When a component uses `useQuery` and renders different UI per query state, branc
 
 Always handle `status: 'success'` explicitly. Match on the **query result object**, not individual flags.
 
-| `status`  | Render                                                                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| `pending` | `Skeleton` (or `Spinner` for inline/badge UI)                                                             |
-| `success` | Loaded content — derive values from `data` here                                                           |
-| `error`   | `ErrorMessage` with `error` and `onResetError={() => void refetch()}`                                     |
+| `status`  | Render                                                                |
+| --------- | --------------------------------------------------------------------- |
+| `pending` | `Skeleton` (or `Spinner` for inline/badge UI)                         |
+| `success` | Loaded content — derive values from `data` here                       |
+| `error`   | `ErrorMessage` with `error` and `onResetError={() => void refetch()}` |
 
 **Derive values inside the `success` branch** — use the narrowed `data`. Do **not** compute them at the top of the component with optional chaining (`query.data?.…`). That bypasses the status guard and forces nullable handling everywhere.
 
 #### Simple read
 
 ```tsx
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from "@tanstack/react-query";
 
-import { Spinner } from '@/components/ui/spinner'
+import { Spinner } from "@/components/ui/spinner";
 
 export default function UnreadNotificationsCount() {
   const unreadQuery = useQuery({
     queryKey: UNREAD_NOTIFICATIONS_KEY,
     queryFn: () => getDataOrThrow(apiClient.api.notification.count.$get()),
-  })
+  });
 
   switch (unreadQuery.status) {
-    case 'pending':
-      return <Spinner className="size-3" />
-    case 'success':
+    case "pending":
+      return <Spinner className="size-3" />;
+    case "success":
       return (
         <div className="px-2 py-0.5 bg-primary/10 text-primary rounded-full text-xs">
           {unreadQuery.data.count}
         </div>
-      )
-    case 'error':
-      return null // inline UI — omit error state
+      );
+    case "error":
+      return null; // inline UI — omit error state
   }
 }
 ```
@@ -460,34 +456,34 @@ Use a block (`case 'success': { … }`) when the success branch needs local cons
 ```tsx
 // BAD — optional chaining at top level; data may be undefined while pending/error
 const hasCredentialAccount = accountsQuery.data?.some(
-  (account) => account.providerId === 'credential',
-)
-const formDisabled = accountsQuery.isError || !hasCredentialAccount
+  (account) => account.providerId === "credential",
+);
+const formDisabled = accountsQuery.isError || !hasCredentialAccount;
 
-if (accountsQuery.isPending) return <UpdatePasswordFormSkeleton />
-return <PasswordForm disabled={formDisabled} />
+if (accountsQuery.isPending) return <UpdatePasswordFormSkeleton />;
+return <PasswordForm disabled={formDisabled} />;
 
 // BAD — ternary instead of explicit status branches
-return accountsQuery.isPending ? <Skeleton /> : <Form />
+return accountsQuery.isPending ? <Skeleton /> : <Form />;
 
 // GOOD — status branches; derived values only in success
 switch (accountsQuery.status) {
-  case 'pending':
-    return <UpdatePasswordFormSkeleton />
-  case 'success': {
+  case "pending":
+    return <UpdatePasswordFormSkeleton />;
+  case "success": {
     const hasCredentialAccount = accountsQuery.data.some(
-      (account) => account.providerId === 'credential',
-    )
-    return <PasswordForm disabled={!hasCredentialAccount} />
+      (account) => account.providerId === "credential",
+    );
+    return <PasswordForm disabled={!hasCredentialAccount} />;
   }
-  case 'error':
+  case "error":
     return (
       <ErrorMessage
         title="Unable to load password settings"
         error={accountsQuery.error}
         onResetError={() => void accountsQuery.refetch()}
       />
-    )
+    );
 }
 ```
 
@@ -517,18 +513,18 @@ loader: async ({ params }) => {
   const [project, assets] = await Promise.all([
     getProjectFromQueryClient(params.projectId),
     getProjectAssetsFromQueryClient(params.projectId),
-  ])
-  return { project, assets }
-}
+  ]);
+  return { project, assets };
+};
 
 // mutation — refetch every loader query this write can change
 const uploadMutation = useMutation({
   mutationFn: (file: File) => uploadProjectAsset(projectId, file),
   onSuccess: () => {
-    void queryClient.refetchQueries({ queryKey: projectQueryKey(projectId) })
-    void queryClient.refetchQueries({ queryKey: projectAssetsQueryKey(projectId) })
+    void queryClient.refetchQueries({ queryKey: projectQueryKey(projectId) });
+    void queryClient.refetchQueries({ queryKey: projectAssetsQueryKey(projectId) });
   },
-})
+});
 ```
 
 If the write also changes parent-layout data, refetch those keys too. `_authenticated` loads `PROJECTS_QUERY_KEY`; home loads `PROJECT_OVERVIEW_QUERY_KEY`:
@@ -546,13 +542,11 @@ Single-query pages still refetch that one loader key:
 ```tsx
 const markAsReadMutation = useMutation({
   mutationFn: (id: string) =>
-    getDataOrThrow(
-      apiClient.api.notification['mark-read'].$post({ json: { notificationId: id } }),
-    ),
+    getDataOrThrow(apiClient.api.notification["mark-read"].$post({ json: { notificationId: id } })),
   onSuccess: () => {
-    void queryClient.refetchQueries({ queryKey: NOTIFICATIONS_KEY })
+    void queryClient.refetchQueries({ queryKey: NOTIFICATIONS_KEY });
   },
-})
+});
 ```
 
 Do **not**:

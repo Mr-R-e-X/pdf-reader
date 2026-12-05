@@ -17,9 +17,10 @@ export default function NightstandShelf({ items, total }: NightstandShelfProps) 
         <span id="nightstand">On the nightstand</span>
         <span>{total} in progress</span>
       </p>
-      <div className="-mx-5 flex snap-x gap-3.5 overflow-x-auto px-5 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-7 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+      <div className="-mx-5 flex snap-x gap-3.5 overflow-x-auto px-5 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-7 sm:overflow-visible sm:px-0">
         {items.map((item, i) => (
-          <ShelfCard key={item.id} item={item} className={i === 2 ? "lg:flex sm:hidden" : ""} />
+          // Phones scroll through all three; the two-column grid shows two.
+          <ShelfCard key={item.id} item={item} className={i >= 2 ? "sm:hidden" : ""} />
         ))}
       </div>
     </section>
@@ -47,14 +48,14 @@ function ShelfCard({ item, className }: ShelfCardProps) {
         size="sm"
         thumbnailSrc={item.hasThumbnail ? thumbnailUrl(item.id) : null}
         color={item.coverColor}
-        className="w-[74px] shrink-0"
+        className="w-18.5 shrink-0"
       />
       <div className="min-w-0">
         <h3 className="line-clamp-2 font-serif text-lg leading-snug">{title}</h3>
-        <p className="mt-1 mb-2.5 text-xs text-fg-muted">
+        <p className="mt-1 mb-2.5 truncate text-xs text-fg-muted">
           {item.sectionTitle ?? (item.pageCount ? `${item.pageCount} pages` : "")}
         </p>
-        <div className="flex items-center gap-2 text-sm text-fg-secondary">
+        <div className="flex items-center gap-2 text-sm whitespace-nowrap text-fg-secondary">
           <ProgressRing value={item.progress} size={26} stroke={2.5} />
           <span>
             <b className="font-medium">{pct}%</b>

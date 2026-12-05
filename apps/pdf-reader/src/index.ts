@@ -36,6 +36,8 @@ export { renderThumbnail, type PdfThumbnail } from "./thumbnail.ts";
 export type ParsePdfOptions = {
   /** 1-based page numbers to include. Defaults to all pages. */
   pages?: number[];
+  /** Refuse documents with more pages than this (throws `PageLimitError` before parsing). */
+  maxPages?: number;
   /**
    * Worker threads used to parse page chunks in parallel.
    * Defaults to `DEFAULT_POOL_SIZE` (CPU cores - 1, max 8).
@@ -88,6 +90,30 @@ function splitBySize<T>(items: T[], size: number): T[][] {
  * soon as it is ready, so callers can save results while the rest of the
  * document is still being parsed on worker threads.
  */
+/** The PDF has more pages than `maxPages` allows. */
+export class PageLimitError extends Error {
+  override name = "PageLimitError";
+  constructor(
+    readonly pageCount: number,
+    readonly maxPages: number,
+  ) {
+    super(`This PDF has ${pageCount} pages; the limit is ${maxPages}.`);
+  }
+}
+
+/**
+ * Page count only (no text extraction): a quick check before accepting an
+ * upload. Throws like `parsePdfChunks` for invalid or password-protected files.
+ */
+export async function countPdfPages(data: Uint8Array | ArrayBuffer): Promise<number> {
+  const doc = await openPdf(data);
+  try {
+    return doc.numPages;
+  } finally {
+    await doc.destroy();
+  }
+}
+
 export async function parsePdfChunks(
   data: Uint8Array | ArrayBuffer,
   options: ParsePdfOptions,
@@ -119,6 +145,9 @@ export async function parsePdfChunks(
 
   try {
     const pageCount = doc.numPages;
+    if (options.maxPages !== undefined && pageCount > options.maxPages) {
+      throw new PageLimitError(pageCount, options.maxPages);
+    }
     const wanted =
       options.pages && options.pages.length > 0
         ? options.pages.filter((n) => n >= 1 && n <= pageCount)

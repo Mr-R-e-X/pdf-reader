@@ -166,8 +166,10 @@ export async function openPdf(data: Uint8Array | ArrayBuffer): Promise<PdfjsDocu
   // Copy: pdf.js transfers the ArrayBuffer into its (fake) worker and detaches
   // the caller's buffer, so reusing the same Uint8Array on a second open throws
   // DataCloneError.
-  const source = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const bytes = source.slice();
+  // `new Uint8Array(view)` copies into a plain Uint8Array: pdf.js refuses
+  // Node Buffers, and Buffer#slice would keep it a Buffer.
+  const bytes =
+    data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data.slice(0));
 
   const loadingTask = pdfjs.getDocument({
     data: bytes,

@@ -24,7 +24,7 @@ export default function AddPdfButton() {
         disabled={upload.isPending}
         aria-label="Add PDF"
         title={upload.isError ? upload.error.message : "Add PDF"}
-        className="flex h-[46px] w-[46px] items-center justify-center gap-2 rounded-full bg-soft font-medium text-fg disabled:opacity-70 md:w-auto md:pr-[18px] md:pl-[14px] [&_svg]:size-5"
+        className="flex h-[46px] w-[46px] items-center justify-center gap-2 rounded-full bg-soft/70 font-medium text-fg disabled:opacity-70 md:w-auto md:pr-[18px] md:pl-[14px] [&_svg]:size-5"
       >
         {upload.isPending ? <LoaderCircle className="animate-spin" /> : <Plus />}
         <span className="hidden text-sm md:inline">

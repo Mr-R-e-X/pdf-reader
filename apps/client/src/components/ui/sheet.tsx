@@ -22,6 +22,11 @@ type SheetProps = React.PropsWithChildren<{
   actions?: ReactNode;
   /** Keep the page behind interactive (no backdrop dimming). */
   modal?: boolean;
+  /**
+   * No header row: the content brings its own heading and close button.
+   * The title is still announced to screen readers.
+   */
+  headless?: boolean;
 }>;
 
 /** Slide-over panel (drawer or bottom sheet) built on Base UI Dialog. */
@@ -32,6 +37,7 @@ export function Sheet({
   title,
   actions,
   modal = true,
+  headless = false,
   children,
 }: SheetProps) {
   return (
@@ -49,18 +55,22 @@ export function Sheet({
           {side === "bottom" ? (
             <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" />
           ) : null}
-          <div className="flex items-center gap-2 px-5 pt-4 pb-3">
-            <Dialog.Title className="min-w-0 flex-1 truncate font-serif text-lg">
-              {title}
-            </Dialog.Title>
-            {actions}
-            <Dialog.Close
-              aria-label="Close"
-              className="grid size-9 place-items-center rounded-full text-fg-muted hover:bg-soft hover:text-fg [&_svg]:size-5"
-            >
-              <X aria-hidden="true" />
-            </Dialog.Close>
-          </div>
+          {headless ? (
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          ) : (
+            <div className="flex items-center gap-2 px-5 pt-4 pb-3">
+              <Dialog.Title className="min-w-0 flex-1 truncate font-serif text-lg">
+                {title}
+              </Dialog.Title>
+              {actions}
+              <Dialog.Close
+                aria-label="Close"
+                className="grid size-9 place-items-center rounded-full text-fg-muted hover:bg-soft hover:text-fg [&_svg]:size-5"
+              >
+                <X aria-hidden="true" />
+              </Dialog.Close>
+            </div>
+          )}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
         </Dialog.Popup>
       </Dialog.Portal>

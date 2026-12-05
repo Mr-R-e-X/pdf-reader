@@ -8,7 +8,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
@@ -72,12 +71,14 @@ export default function AccountMenu({ user }: AccountMenuProps) {
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator className="mx-2.5 my-1" />
+        {/* Icon centered under the avatar, label in line with the name. */}
         <DropdownMenuItem
           onClick={() => void signOut()}
-          className="gap-2.5 rounded-control px-2.5 py-2 text-fg-secondary focus:bg-soft focus:text-fg [&_svg]:text-fg-muted focus:[&_svg]:text-fg"
+          className="gap-3 rounded-control px-2.5 py-1 text-fg-secondary focus:bg-soft focus:text-fg [&_svg]:text-fg-muted focus:[&_svg]:text-fg"
         >
-          <LogOut aria-hidden="true" />
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+            <LogOut />
+          </span>
           Sign out
         </DropdownMenuItem>
         {error ? (

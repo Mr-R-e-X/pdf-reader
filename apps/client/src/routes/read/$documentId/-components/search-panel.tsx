@@ -1,58 +1,47 @@
+import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { Sheet } from "@/components/ui/sheet";
-import type { ReadingBlock, TextPosition } from "@/lib/api";
+import { searchDocument, type TextPosition } from "@/lib/api";
 import { sectionAt, type DocumentIndex } from "./outline";
-
-const MAX_RESULTS = 200;
 
 type SearchPanelProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  blocks: ReadingBlock[];
+  documentId: string;
   index: DocumentIndex;
   onResult: (position: TextPosition, length: number) => void;
 };
 
-/** Find in this document; results show their section and page. */
+/**
+ * Find in this document. Searches on the server, since the reader only holds
+ * a few pages of text at a time. Results show their section and page.
+ */
 export default function SearchPanel({
   open,
   onOpenChange,
-  blocks,
+  documentId,
   index,
   onResult,
 }: SearchPanelProps) {
   const [query, setQuery] = useState("");
-  const deferred = useDeferredValue(query.trim());
+  const [term, setTerm] = useState("");
 
-  const results = useMemo(() => {
-    if (deferred.length < 2) return [];
-    const needle = deferred.toLowerCase();
-    const found: Array<{
-      seq: number;
-      offset: number;
-      before: string;
-      match: string;
-      after: string;
-    }> = [];
-    for (const block of blocks) {
-      if (block.kind === "figure") continue;
-      const haystack = block.text.toLowerCase();
-      let at = haystack.indexOf(needle);
-      while (at !== -1 && found.length < MAX_RESULTS) {
-        found.push({
-          seq: block.seq,
-          offset: at,
-          before: block.text.slice(Math.max(0, at - 48), at),
-          match: block.text.slice(at, at + needle.length),
-          after: block.text.slice(at + needle.length, at + needle.length + 64),
-        });
-        at = haystack.indexOf(needle, at + needle.length);
-      }
-      if (found.length >= MAX_RESULTS) break;
-    }
-    return found;
-  }, [blocks, deferred]);
+  useEffect(
+    function searchAfterTypingPause() {
+      const timer = window.setTimeout(() => setTerm(query.trim()), 250);
+      return () => window.clearTimeout(timer);
+    },
+    [query],
+  );
+
+  const search = useQuery({
+    queryKey: ["document-search", documentId, term],
+    queryFn: ({ signal }) => searchDocument(documentId, term, signal),
+    enabled: open && term.length >= 2,
+    staleTime: Infinity,
+  });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} side="right" title="Search">
@@ -69,14 +58,26 @@ export default function SearchPanel({
             className="w-full bg-transparent text-base text-fg outline-none placeholder:text-fg-muted"
           />
         </label>
-        {deferred.length >= 2 ? (
-          <p className="label mb-2" aria-live="polite">
-            {results.length === MAX_RESULTS ? `${MAX_RESULTS}+` : results.length} result
-            {results.length === 1 ? "" : "s"}
+
+        {term.length >= 2 && search.isFetching ? (
+          <p className="flex items-center gap-2 text-sm text-fg-muted">
+            <Spinner className="size-4" label="Searching" /> Searching…
           </p>
         ) : null}
+        {search.isError ? (
+          <p role="alert" className="text-sm text-danger">
+            {search.error.message}
+          </p>
+        ) : null}
+        {term.length >= 2 && search.isSuccess && !search.isFetching ? (
+          <p className="label mb-2" aria-live="polite">
+            {search.data.truncated ? `${search.data.results.length}+` : search.data.results.length}{" "}
+            result{search.data.results.length === 1 ? "" : "s"}
+          </p>
+        ) : null}
+
         <ol className="flex flex-col">
-          {results.map((r) => {
+          {(term.length >= 2 ? (search.data?.results ?? []) : []).map((r) => {
             const section = sectionAt(index, r.seq);
             return (
               <li key={`${r.seq}:${r.offset}`}>
@@ -86,7 +87,7 @@ export default function SearchPanel({
                   className="w-full rounded-control px-2 py-2.5 text-left hover:bg-soft"
                 >
                   <span className="block text-xs text-fg-muted">
-                    {section ? `${section.text} · ` : ""}p. {blocks[r.seq]?.pageStart}
+                    {section ? `${section.text} · ` : ""}p. {r.page}
                   </span>
                   <span className="line-clamp-2 font-serif text-sm text-fg-secondary">
                     {r.before.length >= 48 ? "…" : ""}

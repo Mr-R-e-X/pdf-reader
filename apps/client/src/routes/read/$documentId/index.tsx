@@ -4,8 +4,9 @@ import { buttonClasses } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { TextPosition } from "@/lib/api";
 import { requireUser } from "@/lib/session";
-import { annotationsQuery, documentContentQuery } from "@/queries/document";
+import { annotationsQuery, documentOutlineQuery, documentPagesQuery } from "@/queries/document";
 import Reader from "./-components/reader";
+import { windowAround } from "./-components/use-paged-blocks";
 
 type ReaderSearch = {
   /** Deep link to a text position, "seq:offset" (e.g. from the Notebook). */
@@ -17,11 +18,23 @@ export const Route = createFileRoute("/read/$documentId/")({
   validateSearch: (search: Record<string, unknown>): ReaderSearch =>
     typeof search.at === "string" && /^\d+:\d+$/.test(search.at) ? { at: search.at } : {},
   beforeLoad: async ({ location }) => ({ user: await requireUser(location.href) }),
-  loader: ({ context, params }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(documentContentQuery(params.documentId)),
-      context.queryClient.ensureQueryData(annotationsQuery(params.documentId)),
-    ]).catch(() => undefined),
+  loaderDeps: ({ search }) => ({ at: search.at }),
+  loader: async ({ context, params, deps }) => {
+    const { queryClient } = context;
+    try {
+      const [outline, annotations] = await Promise.all([
+        queryClient.ensureQueryData(documentOutlineQuery(params.documentId)),
+        queryClient.ensureQueryData(annotationsQuery(params.documentId)),
+      ]);
+      // Start fetching the opening window of text (the reader picks it up).
+      const start = parseAt(deps.at) ?? annotations.progress;
+      const page = (start ? outline.blocks[start.seq]?.pageStart : undefined) ?? 1;
+      const w = windowAround(page, outline.pageCount);
+      void queryClient.prefetchQuery(documentPagesQuery(params.documentId, w.from, w.to));
+    } catch {
+      // The page shows the error from its queries.
+    }
+  },
   head: () => ({ meta: [{ title: "Reading · Margin" }] }),
   component: ReaderPage,
 });
@@ -35,11 +48,11 @@ function parseAt(at: string | undefined): TextPosition | null {
 function ReaderPage() {
   const { documentId } = Route.useParams();
   const { at } = Route.useSearch();
-  const content = useQuery(documentContentQuery(documentId));
+  const outline = useQuery(documentOutlineQuery(documentId));
   const annotations = useQuery(annotationsQuery(documentId));
 
-  if (content.status === "error" || annotations.status === "error") {
-    const error = content.error ?? annotations.error;
+  if (outline.status === "error" || annotations.status === "error") {
+    const error = outline.error ?? annotations.error;
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-5 px-6">
         <p role="alert" className="font-serif text-xl">
@@ -51,7 +64,7 @@ function ReaderPage() {
       </main>
     );
   }
-  if (content.status === "pending" || annotations.status === "pending") {
+  if (outline.status === "pending" || annotations.status === "pending") {
     return (
       <main className="grid min-h-dvh place-items-center text-fg-muted">
         <span className="flex items-center gap-3">
@@ -64,7 +77,7 @@ function ReaderPage() {
     <Reader
       key={documentId}
       documentId={documentId}
-      content={content.data}
+      outline={outline.data}
       annotations={annotations.data}
       initialPosition={parseAt(at) ?? annotations.data.progress}
     />

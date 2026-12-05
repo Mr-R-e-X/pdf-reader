@@ -57,6 +57,37 @@ export type DocumentContent = {
   blocks: ReadingBlock[];
 };
 
+/** A block's place and size, without its text (headings keep theirs). */
+export type BlockMeta = {
+  seq: number;
+  kind: ReadingBlock["kind"];
+  level: 1 | 2 | 3 | null;
+  pageStart: number;
+  pageEnd: number;
+  words: number;
+  /** Text length in characters (for positions inside a block). */
+  chars: number;
+  /** Heading text; null for other blocks. */
+  heading: string | null;
+};
+
+/** The whole document's shape: loaded once, while text loads a few pages at a time. */
+export type DocumentOutline = {
+  id: string;
+  filename: string;
+  pageCount: number;
+  blocks: BlockMeta[];
+};
+
+export type SearchResult = {
+  seq: number;
+  offset: number;
+  page: number;
+  before: string;
+  match: string;
+  after: string;
+};
+
 export type Bookmark = { id: string; seq: number; label: string | null; createdAt: string };
 
 export type Highlight = {
@@ -118,6 +149,29 @@ export function fetchDocumentStatus(id: string, signal?: AbortSignal) {
 
 export function fetchDocumentContent(id: string, signal?: AbortSignal) {
   return request<DocumentContent>(`/${enc(id)}/content`, { signal });
+}
+
+export function fetchDocumentOutline(id: string, signal?: AbortSignal) {
+  return request<DocumentOutline>(`/${enc(id)}/outline`, { signal });
+}
+
+/** Blocks touching PDF pages `fromPage`–`toPage` (inclusive). */
+export function fetchDocumentPages(
+  id: string,
+  fromPage: number,
+  toPage: number,
+  signal?: AbortSignal,
+) {
+  return request<DocumentContent>(`/${enc(id)}/content?fromPage=${fromPage}&toPage=${toPage}`, {
+    signal,
+  });
+}
+
+export function searchDocument(id: string, q: string, signal?: AbortSignal) {
+  return request<{ results: SearchResult[]; truncated: boolean }>(
+    `/${enc(id)}/search?q=${enc(q)}`,
+    { signal },
+  );
 }
 
 /** First-page cover image (sent with the session cookie). */

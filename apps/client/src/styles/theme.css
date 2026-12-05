@@ -135,6 +135,11 @@
   --radius-card: 18px;
 
   --shadow-dock: 0 20px 40px -20px rgb(60 40 15 / 0.35);
+  /* Frosted glass (dock): soft top highlight, light rim, gentle lift. */
+  --shadow-glass:
+    inset 0 1px 0 rgb(255 255 255 / 0.65), inset 0 -1px 0 rgb(255 255 255 / 0.15),
+    0 24px 48px -24px rgb(60 40 15 / 0.4), 0 2px 8px rgb(60 40 15 / 0.06);
+  --color-glass-rim: rgb(255 255 255 / 0.45);
   --shadow-popover: 0 24px 48px -24px rgb(60 40 15 / 0.4), 0 2px 6px rgb(60 40 15 / 0.08);
   --shadow-cover: 0 22px 26px -20px rgb(50 35 15 / 0.55), inset 4px 0 0 rgb(0 0 0 / 0.13);
   --shadow-cover-sm: 0 14px 18px -14px rgb(50 35 15 / 0.6), inset 3px 0 0 rgb(0 0 0 / 0.14);

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { putReadingSession, type ReadingBlock, type SessionTotals } from "@/lib/api";
+import { putReadingSession, type BlockMeta, type SessionTotals } from "@/lib/api";
 import type { ReaderLocation } from "./reader-view";
 
 const TICK_MS = 5_000;
@@ -24,7 +24,8 @@ type Session = {
 
 type UseReadingSessionOptions = {
   documentId: string;
-  blocks: ReadingBlock[];
+  /** The outline: every block's size and page, loaded or not. */
+  blocks: BlockMeta[];
   location: ReaderLocation | null;
   /**
    * True when the latest location change came from a jump (outline, search,
@@ -51,7 +52,7 @@ export function useReadingSession({
 
   useEffect(
     function countWordsPerBlock() {
-      wordsBySeq.current = blocks.map((b) => (b.kind === "figure" ? 0 : countWords(b.text)));
+      wordsBySeq.current = blocks.map((b) => (b.kind === "figure" ? 0 : b.words));
     },
     [blocks],
   );

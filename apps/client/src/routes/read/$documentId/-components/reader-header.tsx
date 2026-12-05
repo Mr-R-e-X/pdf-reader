@@ -105,10 +105,12 @@ export default function ReaderHeader({
         <Search />
       </IconButton>
       {displaySettings}
+      {/* Keyboard shortcuts are no use on a phone. */}
       <IconButton
         label="Controls & shortcuts (?)"
         pressed={controlsOpen}
         onClick={onToggleControls}
+        className="max-md:hidden"
       >
         <Keyboard />
       </IconButton>
@@ -130,10 +132,18 @@ type IconButtonProps = React.PropsWithChildren<{
   label: string;
   pressed?: boolean;
   disabled?: boolean;
+  className?: string;
   onClick: () => void;
 }>;
 
-export function IconButton({ label, pressed, disabled, onClick, children }: IconButtonProps) {
+export function IconButton({
+  label,
+  pressed,
+  disabled,
+  className,
+  onClick,
+  children,
+}: IconButtonProps) {
   return (
     <button
       type="button"
@@ -145,6 +155,7 @@ export function IconButton({ label, pressed, disabled, onClick, children }: Icon
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-full text-fg-secondary transition-colors hover:bg-soft hover:text-fg disabled:opacity-50 [&_svg]:size-5",
         pressed && "bg-soft text-fg",
+        className,
       )}
     >
       {children}

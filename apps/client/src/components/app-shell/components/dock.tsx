@@ -10,12 +10,15 @@ const ITEMS: Array<{ to: LinkProps["to"]; label: string; icon: ReactNode; exact?
   { to: "/stats", label: "Stats", icon: <ChartNoAxesColumn /> },
 ];
 
-/** Floating pill navigation; a full-width bottom bar on phones. */
+/** Floating pill navigation, the same on phones and desktop. */
 export default function Dock() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around gap-1 border-t border-border bg-surface-solid/85 px-2 pt-2 pb-[max(14px,env(safe-area-inset-bottom))] shadow-dock backdrop-blur-xl md:inset-x-auto md:bottom-6 md:left-1/2 md:-translate-x-1/2 md:justify-start md:rounded-full md:border md:p-[7px]"
+      // The same floating pill on every screen size; lifted clear of the phone's home indicator.
+      // Centered with auto margins, not translateX(-50%): an odd width would
+      // land the icons on half pixels and blur them.
+      className="fixed inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit items-center gap-1 rounded-full border border-glass-rim bg-surface-solid/45 p-[7px] shadow-glass backdrop-blur-2xl backdrop-saturate-150 md:bottom-6"
     >
       {ITEMS.map((item) => (
         <Link
@@ -29,7 +32,7 @@ export default function Dock() {
           {item.icon}
         </Link>
       ))}
-      <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border md:block" />
+      <span aria-hidden="true" className="mx-1 h-6 w-px bg-border" />
       <AddPdfButton />
     </nav>
   );

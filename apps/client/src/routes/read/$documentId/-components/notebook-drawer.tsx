@@ -2,7 +2,7 @@ import { Bookmark as BookmarkIcon, Check, Copy, Download, Trash2 } from "lucide-
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import type { Annotations, Highlight, ReadingBlock, TextPosition } from "@/lib/api";
+import type { Annotations, Highlight, BlockMeta, TextPosition } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/format";
 import {
@@ -21,7 +21,7 @@ type NotebookDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  blocks: ReadingBlock[];
+  blocks: BlockMeta[];
   index: DocumentIndex;
   annotations: Annotations;
   busy: boolean;
@@ -71,7 +71,7 @@ export default function NotebookDrawer({
           seq: b.seq,
           offset: 0,
           id: b.id,
-          label: b.label ?? blocks[b.seq]?.text.slice(0, 80) ?? "Bookmark",
+          label: b.label ?? `Page ${blocks[b.seq]?.pageStart ?? "?"}`,
         }))
       : []),
   ].sort((a, b) => a.seq - b.seq || a.offset - b.offset);

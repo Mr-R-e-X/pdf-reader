@@ -113,6 +113,9 @@ export default function ReaderView({
   }, [highlights]);
   const highlightById = useMemo(() => new Map(highlights.map((h) => [h.id, h])), [highlights]);
 
+  // Only a window of the text may be loaded: block index ≠ seq.
+  const lastSeq = blocks[blocks.length - 1]?.seq ?? 0;
+
   const segments = useMemo(
     () => segmentsBySeq(blocks, highlights, noteNumbers),
     [blocks, highlights, noteNumbers],
@@ -220,13 +223,13 @@ export default function ReaderView({
     const scrollable = viewport.scrollHeight - viewport.clientHeight;
     callbacks.current.onLocationChange({
       position: first,
-      endSeq: after ? Math.max(first.seq, after.seq) : blocks.length - 1,
+      endSeq: after ? Math.max(first.seq, after.seq) : lastSeq,
       page: Math.round(viewport.scrollTop / Math.max(1, viewport.clientHeight)),
       pageCount: Math.max(1, Math.ceil(viewport.scrollHeight / Math.max(1, viewport.clientHeight))),
       fraction: scrollable > 0 ? viewport.scrollTop / scrollable : 1,
     });
     return first;
-  }, [firstPositionBelow, blocks.length, callbacks]);
+  }, [firstPositionBelow, lastSeq, callbacks]);
 
   /** Size columns to the viewport, count pages, and return to the anchor. */
   const relayout = useCallback(() => {
@@ -331,7 +334,7 @@ export default function ReaderView({
       }
       const next =
         pages.page + 1 < pages.count ? firstPositionOnPage(pages.page + 1, pages.stride) : null;
-      const endSeq = next ? (next.offset === 0 ? next.seq - 1 : next.seq) : blocks.length - 1;
+      const endSeq = next ? (next.offset === 0 ? next.seq - 1 : next.seq) : lastSeq;
       callbacks.current.onLocationChange({
         position: first,
         endSeq: Math.max(first.seq, endSeq),
@@ -340,7 +343,7 @@ export default function ReaderView({
         fraction: pages.count > 1 ? pages.page / (pages.count - 1) : 1,
       });
     },
-    [paged, pages, firstPositionOnPage, blocks.length, callbacks],
+    [paged, pages, firstPositionOnPage, lastSeq, callbacks],
   );
 
   useEffect(

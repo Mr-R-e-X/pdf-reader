@@ -5,6 +5,8 @@ type ReaderTrayProps = {
   visible: boolean;
   /** "2 of 13 · 46%" */
   location: string;
+  /** Page-turn arrows (Pages mode); in Scroll mode you move by scrolling. */
+  showPageButtons: boolean;
   onPrev: () => void;
   onNext: () => void;
   hoverProps: React.HTMLAttributes<HTMLElement>;
@@ -14,6 +16,7 @@ type ReaderTrayProps = {
 export default function ReaderTray({
   visible,
   location,
+  showPageButtons,
   onPrev,
   onNext,
   hoverProps,
@@ -27,17 +30,21 @@ export default function ReaderTray({
       )}
     >
       <div className="mx-auto flex max-w-3xl items-center gap-2">
-        <TrayButton label="Previous page" onClick={onPrev}>
-          <ChevronLeft />
-        </TrayButton>
+        {showPageButtons ? (
+          <TrayButton label="Previous page" onClick={onPrev}>
+            <ChevronLeft />
+          </TrayButton>
+        ) : null}
         <div className="min-w-0 flex-1">
           <p className="flex justify-center gap-1.5 truncate text-center text-xs text-fg-muted tabular-nums">
             <span>{location}</span>
           </p>
         </div>
-        <TrayButton label="Next page" onClick={onNext}>
-          <ChevronRight />
-        </TrayButton>
+        {showPageButtons ? (
+          <TrayButton label="Next page" onClick={onNext}>
+            <ChevronRight />
+          </TrayButton>
+        ) : null}
       </div>
     </footer>
   );

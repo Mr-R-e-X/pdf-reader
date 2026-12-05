@@ -1,12 +1,12 @@
 import { Bookmark as BookmarkIcon, Check, X } from "lucide-react";
-import type { Bookmark, ReadingBlock } from "@/lib/api";
+import type { BlockMeta, Bookmark } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { sectionAt, type DocumentIndex } from "./outline";
 
 type OutlinePaneProps = {
   title: string;
   index: DocumentIndex;
-  blocks: ReadingBlock[];
+  blocks: BlockMeta[];
   bookmarks: Bookmark[];
   currentSeq: number;
   /** Furthest block reached; sections before it are marked read. */
@@ -125,7 +125,7 @@ export default function OutlinePane({
                           className="size-3.5 shrink-0 self-center fill-accent text-accent"
                         />
                         <span className="truncate text-fg-secondary">
-                          {b.label ?? block?.text.slice(0, 60) ?? "Bookmark"}
+                          {b.label ?? (block ? `Page ${block.pageStart}` : "Bookmark")}
                         </span>
                         <span className="ml-auto text-xs text-fg-muted tabular-nums">
                           {block?.pageStart}

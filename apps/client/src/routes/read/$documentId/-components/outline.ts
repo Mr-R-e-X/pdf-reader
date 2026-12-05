@@ -1,4 +1,4 @@
-import type { ReadingBlock, TextPosition } from "@/lib/api";
+import type { BlockMeta, TextPosition } from "@/lib/api";
 
 export type OutlineEntry = {
   seq: number;
@@ -23,10 +23,13 @@ export type DocumentIndex = {
   totalWords: number;
 };
 
-export function buildIndex(blocks: ReadingBlock[]): DocumentIndex {
+/** Built from the outline (every block's size and headings), not the loaded text. */
+export function buildIndex(blocks: BlockMeta[]): DocumentIndex {
   const wordsBefore = [0];
   for (const block of blocks) {
-    wordsBefore.push(wordsBefore[wordsBefore.length - 1]! + blockWords(block));
+    wordsBefore.push(
+      wordsBefore[wordsBefore.length - 1]! + (block.kind === "figure" ? 0 : block.words),
+    );
   }
   const totalWords = wordsBefore[wordsBefore.length - 1]!;
 
@@ -40,7 +43,7 @@ export function buildIndex(blocks: ReadingBlock[]): DocumentIndex {
     return {
       seq: h.seq,
       level,
-      text: h.text.trim(),
+      text: (h.heading ?? "").trim(),
       pageStart: h.pageStart,
       endSeq,
       words: wordsBefore[wordsEnd]! - wordsBefore[h.seq]!,
@@ -50,19 +53,13 @@ export function buildIndex(blocks: ReadingBlock[]): DocumentIndex {
   return { outline, wordsBefore, totalWords };
 }
 
-export function blockWords(block: ReadingBlock) {
-  if (block.kind === "figure") return 0;
-  const text = block.text.trim();
-  return text ? text.split(/\s+/).length : 0;
-}
-
 /** Words read up to a position (the part of the block before `offset` is prorated). */
-export function wordsAt(index: DocumentIndex, blocks: ReadingBlock[], position: TextPosition) {
+export function wordsAt(index: DocumentIndex, blocks: BlockMeta[], position: TextPosition) {
   const before = index.wordsBefore[position.seq] ?? index.totalWords;
   const block = blocks[position.seq];
-  if (!block || block.text.length === 0) return before;
+  if (!block || block.chars === 0) return before;
   const inBlock = (index.wordsBefore[position.seq + 1] ?? before) - before;
-  return before + inBlock * Math.min(1, position.offset / block.text.length);
+  return before + inBlock * Math.min(1, position.offset / block.chars);
 }
 
 /** The innermost heading at or before `seq`. */

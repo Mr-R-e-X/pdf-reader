@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import {
   figureUrl,
   saveProgress,
   type Annotations,
-  type DocumentContent,
+  type DocumentOutline,
+  type ReadingBlock,
   type TextPosition,
 } from "@/lib/api";
 import { documentTitle } from "@/lib/library";
@@ -39,13 +41,15 @@ import ShortcutHint, { dismissShortcutHint } from "./shortcut-hint";
 import { commandForKey, commandToFlash, isTyping, type ReaderCommand } from "./reader-commands";
 import { useIdleChrome } from "./use-idle-chrome";
 import { useReaderAnnotations } from "./use-reader-annotations";
+import { usePagedBlocks } from "./use-paged-blocks";
 import { useReadingSession } from "./use-reading-session";
 
 const PROGRESS_SAVE_DELAY = 800;
 
 type ReaderProps = {
   documentId: string;
-  content: DocumentContent;
+  /** Every block's position and size; the text itself loads a few pages at a time. */
+  outline: DocumentOutline;
   annotations: Annotations;
   /** Where to open: a deep link, else the saved position. */
   initialPosition: TextPosition | null;
@@ -56,7 +60,7 @@ type ReaderProps = {
  * notes, Broadsheet's section bar and notebook drawer, Study's outline,
  * breadcrumb and reading-time estimates.
  */
-export default function Reader({ documentId, content, annotations, initialPosition }: ReaderProps) {
+export default function Reader({ documentId, outline, annotations, initialPosition }: ReaderProps) {
   const readerRef = useRef<ReaderHandle>(null);
   const jumpedRef = useRef(false);
   const [settings, updateSettings] = useReaderSettings();
@@ -77,9 +81,20 @@ export default function Reader({ documentId, content, annotations, initialPositi
   const wide = useMediaQuery("(min-width: 1024px)");
   const outlineInFlow = wide && settings.outlineOpen;
 
-  const blocks = content.blocks;
-  const index = useMemo(() => buildIndex(blocks), [blocks]);
-  const title = documentTitle(content);
+  // `meta` covers the whole document; `blocks` is the loaded text window.
+  const meta = outline.blocks;
+  const index = useMemo(() => buildIndex(meta), [meta]);
+  const paged = usePagedBlocks(
+    documentId,
+    outline.pageCount,
+    (start ? meta[start.seq]?.pageStart : undefined) ?? 1,
+  );
+  const blocks = paged.blocks;
+  const [pendingJump, setPendingJump] = useState<{
+    position: TextPosition;
+    flashLength?: number;
+  } | null>(null);
+  const title = documentTitle(outline);
   const mutations = useReaderAnnotations(documentId);
 
   const chrome = useIdleChrome(
@@ -92,7 +107,7 @@ export default function Reader({ documentId, content, annotations, initialPositi
       Boolean(active),
   );
 
-  useReadingSession({ documentId, blocks, location, jumpedRef });
+  useReadingSession({ documentId, blocks: meta, location, jumpedRef });
 
   useEffect(
     function applyThemeToPage() {
@@ -135,13 +150,13 @@ export default function Reader({ documentId, content, annotations, initialPositi
   // --- derived reading position ----------------------------------------------------
 
   const seq = location?.position.seq ?? start?.seq ?? 0;
-  const wordsRead = location ? wordsAt(index, blocks, location.position) : 0;
+  const wordsRead = location ? wordsAt(index, meta, location.position) : 0;
   const total = Math.max(1, index.totalWords);
   const fraction = location ? Math.min(1, wordsRead / total) : 0;
   const span = sectionSpan(index, seq);
   const sectionFraction =
     span.end > span.start ? (wordsRead - span.start) / (span.end - span.start) : 0;
-  const page = blocks[seq]?.pageStart;
+  const page = meta[seq]?.pageStart;
 
   // Bookmarks on screen: blocks that start on this page (or the page's first
   // block when one long paragraph fills it).
@@ -159,16 +174,49 @@ export default function Reader({ documentId, content, annotations, initialPositi
     else mutations.addBookmark.mutate(firstStartingSeq);
   }
 
-  function jump(position: TextPosition) {
+  /**
+   * Go to a position. Text outside the loaded window is fetched first; the
+   * jump then finishes once it has rendered (see `finishPendingJump`).
+   */
+  function jump(position: TextPosition, flashLength?: number) {
     jumpedRef.current = true;
-    readerRef.current?.goTo(position);
     setOutlineDrawer(false);
     if (!wide) setNotebookOpen(false);
+    if (blocks.some((b) => b.seq === position.seq)) {
+      readerRef.current?.goTo(position);
+      if (flashLength) flashRange(position, flashLength);
+      return;
+    }
+    setPendingJump({ position, flashLength });
+    void paged.ensurePage(meta[position.seq]?.pageStart ?? 1);
   }
+
+  useEffect(
+    function finishPendingJump() {
+      if (!pendingJump || !blocks.some((b) => b.seq === pendingJump.position.seq)) return;
+      // The engine has laid out the new text (its layout effect runs first).
+      jumpedRef.current = true;
+      readerRef.current?.goTo(pendingJump.position);
+      if (pendingJump.flashLength) flashRange(pendingJump.position, pendingJump.flashLength);
+      setPendingJump(null);
+    },
+    [blocks, pendingJump],
+  );
+
+  useEffect(
+    function prefetchNearbyPages() {
+      if (page) paged.onReadingPage(page);
+    },
+    [page, paged.onReadingPage],
+  );
 
   function flashSearchResult(position: TextPosition, length: number) {
     setSearchOpen(false);
-    jump(position);
+    jump(position, length);
+  }
+
+  /** Briefly highlight a found phrase (CSS Custom Highlight API, no DOM changes). */
+  function flashRange(position: TextPosition, length: number) {
     if (!("highlights" in CSS)) return;
     window.setTimeout(() => {
       const range = readerRef.current?.rangeOf(position, length);
@@ -255,7 +303,7 @@ export default function Reader({ documentId, content, annotations, initialPositi
       label: "End of the book",
       keys: ["End"],
       engineKeys: ["End"],
-      run: () => jump({ seq: Math.max(0, blocks.length - 1), offset: 0 }),
+      run: () => jump({ seq: Math.max(0, meta.length - 1), offset: 0 }),
     },
     {
       id: "search",
@@ -414,11 +462,11 @@ export default function Reader({ documentId, content, annotations, initialPositi
     : undefined;
   const noteCount = annotations.highlights.length;
 
-  const outline = (
+  const outlinePane = (
     <OutlinePane
       title={title}
       index={index}
-      blocks={blocks}
+      blocks={meta}
       bookmarks={annotations.bookmarks}
       currentSeq={seq}
       furthestSeq={furthestSeq}
@@ -481,7 +529,7 @@ export default function Reader({ documentId, content, annotations, initialPositi
             chrome.visible ? "pt-14" : "pt-2",
           )}
         >
-          {outline}
+          {outlinePane}
         </aside>
       ) : null}
 
@@ -495,9 +543,23 @@ export default function Reader({ documentId, content, annotations, initialPositi
             className="absolute top-0 right-[max(1rem,calc(50%-22em))] z-10 h-7 w-[18px] bg-accent [clip-path:polygon(0_0,100%_0,100%_100%,50%_75%,0_100%)]"
           />
         ) : null}
-        {blocks.length === 0 ? (
+        {meta.length === 0 ? (
           <p className="mx-auto mt-24 max-w-md px-6 text-center text-fg-secondary">
             No readable text was found in this PDF. It may be a scanned document.
+          </p>
+        ) : !paged.firstWindowReady ? (
+          // The engine mounts once the first window is here (it opens at `start`).
+          <p
+            role={paged.error ? "alert" : "status"}
+            className="mx-auto mt-24 flex max-w-md items-center justify-center gap-3 px-6 text-fg-secondary"
+          >
+            {paged.error ? (
+              paged.error.message
+            ) : (
+              <>
+                <Spinner label="Loading pages" /> Loading pages…
+              </>
+            )}
           </p>
         ) : (
           <ReaderView
@@ -520,8 +582,9 @@ export default function Reader({ documentId, content, annotations, initialPositi
       <ReaderTray
         visible={chrome.visible}
         location={
-          location ? `${page ?? "–"} of ${content.pageCount} · ${Math.round(fraction * 100)}%` : " "
+          location ? `${page ?? "–"} of ${outline.pageCount} · ${Math.round(fraction * 100)}%` : " "
         }
+        showPageButtons={settings.mode === "paged"}
         onPrev={() => readerRef.current?.prev()}
         onNext={() => readerRef.current?.next()}
         hoverProps={chrome.hoverProps}
@@ -537,15 +600,22 @@ export default function Reader({ documentId, content, annotations, initialPositi
       <ShortcutHint onOpenControls={() => setControlsOpen(true)} />
 
       {!wide ? (
-        <Sheet open={outlineDrawer} onOpenChange={setOutlineDrawer} side="left" title="Outline">
-          {outline}
+        <Sheet
+          open={outlineDrawer}
+          onOpenChange={setOutlineDrawer}
+          side="left"
+          title="Outline"
+          // The outline pane has its own title and close button.
+          headless
+        >
+          {outlinePane}
         </Sheet>
       ) : null}
 
       <SearchPanel
         open={searchOpen}
         onOpenChange={setSearchOpen}
-        blocks={blocks}
+        documentId={documentId}
         index={index}
         onResult={flashSearchResult}
       />
@@ -554,7 +624,7 @@ export default function Reader({ documentId, content, annotations, initialPositi
         open={notebookOpen}
         onOpenChange={setNotebookOpen}
         title={title}
-        blocks={blocks}
+        blocks={meta}
         index={index}
         annotations={annotations}
         busy={mutations.editHighlight.isPending}
@@ -567,7 +637,7 @@ export default function Reader({ documentId, content, annotations, initialPositi
       {zoomed ? (
         <FigureLightbox
           src={zoomed.src}
-          caption={captionFor(content, zoomed.seq)}
+          caption={captionFor(blocks, zoomed.seq)}
           onClose={() => setZoomed(null)}
         />
       ) : null}
@@ -640,7 +710,8 @@ export default function Reader({ documentId, content, annotations, initialPositi
 }
 
 /** The caption right after (or before) a figure block, if any. */
-function captionFor(content: DocumentContent, seq: number): string | undefined {
-  const near = [content.blocks[seq + 1], content.blocks[seq - 1]];
+function captionFor(blocks: ReadingBlock[], seq: number): string | undefined {
+  const i = blocks.findIndex((b) => b.seq === seq);
+  const near = [blocks[i + 1], blocks[i - 1]];
   return near.find((b) => b?.kind === "caption")?.text;
 }

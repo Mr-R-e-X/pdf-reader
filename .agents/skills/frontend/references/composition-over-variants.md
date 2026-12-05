@@ -76,10 +76,10 @@ Same file growing a discriminated union and dispatch:
 
 ```tsx
 export function Comment(props: CommentProps | CommentReplyProps) {
-  if (props.variant === 'reply') {
-    return <CommentReplyBranch {...props} />
+  if (props.variant === "reply") {
+    return <CommentReplyBranch {...props} />;
   }
-  return <CommentThreadBranch {...props} />
+  return <CommentThreadBranch {...props} />;
 }
 ```
 

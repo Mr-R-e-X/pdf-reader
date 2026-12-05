@@ -29,16 +29,16 @@ src/components/notification-card/
 **index.ts**
 
 ```ts
-export { default } from './notification-card'
+export { default } from "./notification-card";
 ```
 
 **notification-card.tsx**
 
 ```tsx
 type NotificationCardProps = {
-  notification: { id: string; readAt: Date | string | null }
-  title: React.ReactNode
-}
+  notification: { id: string; readAt: Date | string | null };
+  title: React.ReactNode;
+};
 
 export default function NotificationCard({ notification, title }: NotificationCardProps) {
   // mutation + render
@@ -48,7 +48,7 @@ export default function NotificationCard({ notification, title }: NotificationCa
 **Consumer** (`routes/_app/notifications.tsx`):
 
 ```tsx
-import NotificationCard from '@/components/notification-card'
+import NotificationCard from "@/components/notification-card";
 ```
 
 ---
@@ -70,8 +70,8 @@ src/components/app-shell/
 **app-shell.tsx** imports sub-components relatively:
 
 ```tsx
-import NavLink from './components/nav-link'
-import MenuGroup from './components/menu-group'
+import NavLink from "./components/nav-link";
+import MenuGroup from "./components/menu-group";
 ```
 
 If `nav-link.tsx` is later needed by a different shared component, promote it:
@@ -109,35 +109,35 @@ src/routes/_app/notifications/
 **index.tsx**
 
 ```tsx
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from "@tanstack/react-router";
 
-import { getNotificationsFromQueryClient } from '@/queries/notifications'
-import { MarkAllReadButton } from './-components/mark-all-read-button'
-import { NotificationList } from './-components/notification-list'
+import { getNotificationsFromQueryClient } from "@/queries/notifications";
+import { MarkAllReadButton } from "./-components/mark-all-read-button";
+import { NotificationList } from "./-components/notification-list";
 
-export const Route = createFileRoute('/_app/notifications')({
+export const Route = createFileRoute("/_app/notifications")({
   loader: () => getNotificationsFromQueryClient(),
   component: NotificationsPage,
-})
+});
 
 function NotificationsPage() {
-  const { notifications } = Route.useLoaderData()
+  const { notifications } = Route.useLoaderData();
 
   return (
     <div>
       <MarkAllReadButton />
       <NotificationList notifications={notifications} />
     </div>
-  )
+  );
 }
 ```
 
 **-components/notification-list.tsx**
 
 ```tsx
-import NotificationCard from '@/components/notification-card'
+import NotificationCard from "@/components/notification-card";
 
-type NotificationListProps = { notifications: Array<{ id: string }> }
+type NotificationListProps = { notifications: Array<{ id: string }> };
 
 export function NotificationList({ notifications }: NotificationListProps) {
   return (
@@ -146,7 +146,7 @@ export function NotificationList({ notifications }: NotificationListProps) {
         <NotificationCard key={n.id} notification={n} title={n.id} />
       ))}
     </div>
-  )
+  );
 }
 ```
 
@@ -186,14 +186,14 @@ src/
 **queries/notifications.ts**
 
 ```ts
-export const NOTIFICATIONS_KEY = ['notifications']
-export const UNREAD_NOTIFICATIONS_KEY = [...NOTIFICATIONS_KEY, 'unread']
+export const NOTIFICATIONS_KEY = ["notifications"];
+export const UNREAD_NOTIFICATIONS_KEY = [...NOTIFICATIONS_KEY, "unread"];
 
 export function getNotificationsFromQueryClient() {
   return queryClient.ensureQueryData({
     queryKey: NOTIFICATIONS_KEY,
     queryFn: () => getDataOrThrow(apiClient.api.notification.$get({ query: {} })),
-  })
+  });
 }
 ```
 
@@ -220,10 +220,10 @@ Page components receive data from the loader. List/item components receive props
 
 ```tsx
 // BAD: import inner file directly
-import NotificationCard from '@/components/notification-card/notification-card'
+import NotificationCard from "@/components/notification-card/notification-card";
 
 // GOOD: import via directory barrel
-import NotificationCard from '@/components/notification-card'
+import NotificationCard from "@/components/notification-card";
 ```
 
 ```

@@ -89,42 +89,42 @@ Put the primary export first (`projectRouter`, `createX`, or the module's public
 ### Param / query / body validation
 
 ```ts
-import { zValidator } from '@hono/zod-validator'
-import { Hono } from 'hono'
-import { z } from 'zod'
+import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
+import { z } from "zod";
 
 export const exampleRouter = new Hono()
-	.get(
-		'/',
-		zValidator(
-			'query',
-			z.object({
-				limit: z.coerce.number().optional().default(20),
-				offset: z.coerce.number().optional().default(0),
-			}),
-		),
-		async function listItems(c) {
-			const { limit, offset } = c.req.valid('query')
-			return c.json({ items: [], limit, offset })
-		},
-	)
-	.get('/:id', zValidator('param', z.object({ id: z.string().min(1) })), async function getItem(c) {
-		const { id } = c.req.valid('param')
-		return c.json({ id })
-	})
-	.post(
-		'/',
-		zValidator(
-			'json',
-			z.object({
-				name: z.string().trim().min(1).max(255),
-			}),
-		),
-		async function createItem(c) {
-			const body = c.req.valid('json')
-			return c.json({ success: true, name: body.name }, 201)
-		},
-	)
+  .get(
+    "/",
+    zValidator(
+      "query",
+      z.object({
+        limit: z.coerce.number().optional().default(20),
+        offset: z.coerce.number().optional().default(0),
+      }),
+    ),
+    async function listItems(c) {
+      const { limit, offset } = c.req.valid("query");
+      return c.json({ items: [], limit, offset });
+    },
+  )
+  .get("/:id", zValidator("param", z.object({ id: z.string().min(1) })), async function getItem(c) {
+    const { id } = c.req.valid("param");
+    return c.json({ id });
+  })
+  .post(
+    "/",
+    zValidator(
+      "json",
+      z.object({
+        name: z.string().trim().min(1).max(255),
+      }),
+    ),
+    async function createItem(c) {
+      const body = c.req.valid("json");
+      return c.json({ success: true, name: body.name }, 201);
+    },
+  );
 ```
 
 ## Middleware (`middleware.ts`)
@@ -133,15 +133,15 @@ export const exampleRouter = new Hono()
 - Return `c.json({ error: '…' }, status)` for auth or validation failures; call `next()` on success.
 
 ```ts
-import type { MiddlewareHandler } from 'hono'
+import type { MiddlewareHandler } from "hono";
 
 export const exampleMiddleware: MiddlewareHandler = async function exampleMiddleware(c, next) {
-	if (!c.req.header('X-Example')) {
-		return c.json({ error: 'Forbidden' }, 403)
-	}
+  if (!c.req.header("X-Example")) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
 
-	return next()
-}
+  return next();
+};
 ```
 
 ## Helpers

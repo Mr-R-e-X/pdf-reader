@@ -65,7 +65,7 @@ For artifacts whose look is the point. References: `PostCard` in `posts-tab.tsx`
 - Grid `grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3`; card `relative flex flex-col overflow-hidden rounded-card bg-page ring-1 ring-border`, hover/focus lift `has-[a:hover]:shadow-sm has-[a:hover]:ring-border-strong has-[a:focus-visible]:ring-border-strong`.
 - Preview on top, decorative (`aria-hidden`), on `bg-surface` with `border-b border-border`. Wireframes show their homepage screenshot (`snapshotUrl`) at `aspect-[16/10]`, `object-cover object-top`; with no screenshot, or if it fails to load, the theme swatches (or a muted icon) centred in the same box, so cards keep one height.
 - Questionnaires (`QuestionnaireCard`) show a static miniature in the `h-40` preview: the description (`line-clamp-2 text-xs`), the first section title, and the first 3 questions, each with a stand-in control drawn from plain divs (no real inputs, so no tab stops). That means field bars for text/number/date, ring circles or squares for up to 3 options plus "+N more", numbered pills for scales, and Yes/No pills. A bottom `from-surface` fade sits over it, as on document cards. With no questions the card shows the centred `ClipboardList` icon instead.
-- Under it a `px-3 py-2.5` block: stretched-link title (`truncate text-sm font-medium`) and one muted meta line (`text-xs text-fg-muted`, parts joined with ` · `).
+- Under it a `px-3 py-2.5` block: stretched-link title (`truncate text-sm font-medium`) and one muted meta line (`text-xs text-fg-muted`, parts joined with `·`).
 
 ## Skill library cards
 
@@ -138,10 +138,10 @@ Reference: `WireframeControls` in `components/session-artifacts/wireframe-body.t
 
 ## Lists vs tables
 
-| Data                                   | Use                                                   |
-| -------------------------------------- | ----------------------------------------------------- |
-| One entity per row, opens a detail     | Minimal list (above)                                  |
-| Several comparable columns, sorting    | Open dense table — see [theme.md#tables](theme.md#tables) |
+| Data                                | Use                                                       |
+| ----------------------------------- | --------------------------------------------------------- |
+| One entity per row, opens a detail  | Minimal list (above)                                      |
+| Several comparable columns, sorting | Open dense table — see [theme.md#tables](theme.md#tables) |
 
 ## Empty and loading states
 
@@ -169,7 +169,7 @@ Reference: `components/chat-composer`.
 
 Reference: `useTranscriptScroll` and `ScrollToLatestButton` in `routes/_authenticated/projects/$projectId/sessions/$sessionId/-components`. The transcript scrolls the app viewport (`APP_SCROLL_ID`), so it has no scroller of its own.
 
-- **Three modes** — *follow* (pinned to the newest output: on load, when the reader reaches the bottom, after ↓); *anchored* (just after sending: the reader's message rests at the top and the reply streams in below it without moving the view, and following resumes once the reply reaches the bottom edge); *free* (the reader scrolled up, so nothing moves under them).
+- **Three modes** — _follow_ (pinned to the newest output: on load, when the reader reaches the bottom, after ↓); _anchored_ (just after sending: the reader's message rests at the top and the reply streams in below it without moving the view, and following resumes once the reply reaches the bottom edge); _free_ (the reader scrolled up, so nothing moves under them).
 - **Anchor on send** — user messages carry `data-transcript-user` and `scroll-mt-20 sm:scroll-mt-22` (sticky header + a peek of the previous turn). A `flex-1` spacer after the transcript reserves room, so a short reply can still bring the message to the top. The spacer shrinks as the reply grows, and never makes the content jump.
 - **Jump to latest** — a round ↓ centered just above the composer: `size-8 rounded-full border border-border-strong bg-surface shadow-sm`, ghost `Button`. Shown only while the newest output is out of view; it fades in and out with `data-active` (`opacity-0 scale-95 translate-y-2 pointer-events-none` when inactive, `tabIndex=-1`). While the agent is still writing, a `size-1.5 bg-primary` pulsing dot sits on its corner.
 - Honor `prefers-reduced-motion` (instant scrolls, no button transition).
@@ -237,7 +237,6 @@ Reference: `components/session-transcript/image-grid.tsx`. Images found by `unsp
 - **Credit is quiet until interacted with**: a bottom gradient overlay (`bg-linear-to-t from-black/60`) with one `text-xs` line, `opacity-0` → `group-hover`/`group-focus-visible`, and always shown with `pointer-coarse:`.
 - **Six tiles first**, then a muted text button "Show N more"; no pagination chrome.
 - **A click opens a lightbox `Dialog`** (`sm:max-w-3xl`): the larger image, a credit line ("Photo by X on Unsplash"), and a secondary "View on Unsplash" / "Open page" button. Every external link goes through `LinkSafetyModal`.
-
 
 ## Artifact side panel (documents)
 

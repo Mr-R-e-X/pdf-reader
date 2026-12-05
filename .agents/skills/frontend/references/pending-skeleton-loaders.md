@@ -25,15 +25,15 @@ TanStack Router renders `pendingComponent` while the route `loader` is running. 
 Notifications page shape: header + stacked cards.
 
 ```tsx
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from "@tanstack/react-router";
 
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton } from "@/components/ui/skeleton";
 
-export const Route = createFileRoute('/_app/notifications')({
+export const Route = createFileRoute("/_app/notifications")({
   loader: () => getNotificationsFromQueryClient(),
   pendingComponent: NotificationsPageSkeleton,
   component: NotificationsPage,
-})
+});
 
 function NotificationsPageSkeleton() {
   return (
@@ -53,7 +53,7 @@ function NotificationsPageSkeleton() {
         ))}
       </div>
     </div>
-  )
+  );
 }
 ```
 
@@ -73,7 +73,7 @@ function ProjectsPageSkeleton() {
         ))}
       </div>
     </div>
-  )
+  );
 }
 ```
 
@@ -92,13 +92,13 @@ src/routes/_app/notifications/
 **index.tsx**
 
 ```tsx
-import { NotificationsPageSkeleton } from './-components/notifications-page-skeleton'
+import { NotificationsPageSkeleton } from "./-components/notifications-page-skeleton";
 
-export const Route = createFileRoute('/_app/notifications')({
+export const Route = createFileRoute("/_app/notifications")({
   loader: () => getNotificationsFromQueryClient(),
   pendingComponent: NotificationsPageSkeleton,
   component: NotificationsPage,
-})
+});
 ```
 
 ## Header and shared placeholders
@@ -126,10 +126,10 @@ pendingComponent: () => (
   <div className="flex items-center justify-center">
     <Spinner />
   </div>
-)
+);
 
 // GOOD: layout-shaped skeleton
-pendingComponent: NotificationsPageSkeleton
+pendingComponent: NotificationsPageSkeleton;
 ```
 
 ```tsx

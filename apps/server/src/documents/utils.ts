@@ -41,6 +41,17 @@ export function wordCountSql(text: AnyPgColumn | SQL): SQL<number> {
   return sql<number>`coalesce(array_length(regexp_split_to_array(nullif(btrim(${text}), ''), '\\s+'), 1), 0)`;
 }
 
+/**
+ * Only real PDFs: a ".pdf" name, a PDF content type when the browser sent
+ * one, and the "%PDF-" signature (allowed anywhere in the first 1 KB, as
+ * readers accept junk before it).
+ */
+export function isPdfUpload(name: string, type: string, bytes: Uint8Array): boolean {
+  if (!/\.pdf$/i.test(name)) return false;
+  if (type && type !== "application/pdf") return false;
+  return Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-");
+}
+
 /** A readable title from an upload's filename: `deep_work-notes.pdf` → `deep work notes`. */
 export function documentTitle(filename: string): string {
   const title = filename

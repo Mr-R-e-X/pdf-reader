@@ -35,6 +35,7 @@ export async function request(path: string, as: TestUser | null, init: RequestIn
   const { app } = await import("../app.ts");
   const headers = new Headers(init.headers);
   if (as) headers.set("x-test-user", as.id);
-  if (init.body) headers.set("content-type", "application/json");
+  // Multipart (FormData) bodies set their own boundary content type.
+  if (typeof init.body === "string") headers.set("content-type", "application/json");
   return app.request(path, { ...init, headers });
 }

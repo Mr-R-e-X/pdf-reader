@@ -101,6 +101,27 @@ describe("documents API", () => {
     expect((await api(`/${docId}/figures/1`, alice)).status).toBe(404);
   });
 
+  test("upload accepts only PDF files", async () => {
+    const upload = (name: string, type: string, body: string) => {
+      const form = new FormData();
+      form.append("file", new File([body], name, { type }));
+      return api("/", alice, { method: "POST", body: form });
+    };
+    const PDF = "%PDF-1.7\n%fake but signed\n";
+
+    expect((await upload("notes.txt", "text/plain", "hello")).status).toBe(415);
+    // Renamed to .pdf, but not a PDF inside.
+    expect((await upload("photo.pdf", "application/pdf", "\x89PNG....")).status).toBe(415);
+    // PDF bytes under another file name. (The content type a browser claims
+    // isn't trusted: Bun infers it from the name, and the signature decides.)
+    expect((await upload("paper.docx", "application/pdf", PDF)).status).toBe(415);
+
+    const ok = await upload("Paper.PDF", "application/pdf", PDF);
+    expect(ok.status).toBe(202);
+    const { id } = (await ok.json()) as { id: string };
+    await db.delete(documentUploads).where(inArray(documentUploads.id, [id]));
+  });
+
   test("content by page window; outline; search", async () => {
     type Content = { blocks: Array<{ seq: number }> };
     const window = async (q: string) =>

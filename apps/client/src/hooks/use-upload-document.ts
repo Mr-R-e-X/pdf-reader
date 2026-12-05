@@ -1,12 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { uploadDocument } from "@/lib/api";
 
-/** Upload a PDF and refresh everything that lists documents. */
+export const NOT_A_PDF = "Only PDF files can be added.";
+
+/**
+ * Upload a PDF and refresh everything that lists documents. Anything that
+ * isn't a real PDF is refused before it's sent (the server checks again).
+ */
 export function useUploadDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: ["upload-document"],
-    mutationFn: uploadDocument,
+    mutationFn: async (file: File) => {
+      if (!(await isPdfFile(file))) throw new Error(NOT_A_PDF);
+      return uploadDocument(file);
+    },
     onSuccess: () =>
       Promise.all([
         queryClient.refetchQueries({ queryKey: ["library"] }),
@@ -15,7 +23,14 @@ export function useUploadDocument() {
   });
 }
 
-/** True when the file looks like a PDF (by type or extension). */
-export function isPdfFile(file: File) {
-  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+/**
+ * A real PDF: a ".pdf" name, a PDF content type (or none), and the "%PDF-"
+ * signature within the first kilobyte — so a renamed image or document is
+ * caught before uploading.
+ */
+export async function isPdfFile(file: File) {
+  if (!/\.pdf$/i.test(file.name)) return false;
+  if (file.type && file.type !== "application/pdf") return false;
+  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  return new TextDecoder("latin1").decode(head).includes("%PDF-");
 }

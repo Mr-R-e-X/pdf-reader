@@ -1,6 +1,6 @@
 import { LoaderCircle, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { isPdfFile, useUploadDocument } from "@/hooks/use-upload-document";
+import { useUploadDocument } from "@/hooks/use-upload-document";
 import { cn } from "@/lib/utils";
 
 /** First grid tile: drop a PDF on it, or click to browse. */
@@ -8,16 +8,9 @@ export default function AddPdfTile() {
   const input = useRef<HTMLInputElement>(null);
   const upload = useUploadDocument();
   const [dragging, setDragging] = useState(false);
-  const [rejected, setRejected] = useState(false);
-
+  // The upload hook refuses anything that isn't a real PDF.
   function send(file: File | undefined) {
-    if (!file) return;
-    if (!isPdfFile(file)) {
-      setRejected(true);
-      return;
-    }
-    setRejected(false);
-    upload.mutate(file);
+    if (file) upload.mutate(file);
   }
 
   function onDrop(event: DragEvent) {
@@ -31,11 +24,7 @@ export default function AddPdfTile() {
     event.target.value = "";
   }
 
-  const error = rejected
-    ? "Only PDF files can be added."
-    : upload.isError
-      ? upload.error.message
-      : null;
+  const error = upload.isError ? upload.error.message : null;
 
   return (
     <>
@@ -74,7 +63,7 @@ export default function AddPdfTile() {
       <input
         ref={input}
         type="file"
-        accept="application/pdf,.pdf"
+        accept=".pdf,application/pdf"
         className="hidden"
         onChange={onChange}
       />

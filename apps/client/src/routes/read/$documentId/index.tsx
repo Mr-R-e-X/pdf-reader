@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonClasses } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { TextPosition } from "@/lib/api";
+import NotFound from "@/components/not-found";
+import { ApiError, type TextPosition } from "@/lib/api";
 import { requireUser } from "@/lib/session";
 import { annotationsQuery, documentOutlineQuery, documentPagesQuery } from "@/queries/document";
 import Reader from "./-components/reader";
@@ -53,6 +54,15 @@ function ReaderPage() {
 
   if (outline.status === "error" || annotations.status === "error") {
     const error = outline.error ?? annotations.error;
+    // 404: not this user's (or deleted); 400: not a valid document id.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
+      return (
+        <NotFound
+          title="This document isn’t in your library."
+          description="It may have been removed, or the link belongs to another account."
+        />
+      );
+    }
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-5 px-6">
         <p role="alert" className="font-serif text-xl">

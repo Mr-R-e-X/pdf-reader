@@ -17,7 +17,7 @@ import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { annotationsRouter } from "./annotations/router.ts";
 import { sessionsRouter } from "./sessions/router.ts";
 import { minutesFor, personalWordsPerMinute } from "./sessions/utils.ts";
-import { findOwnedDocument, libraryRows, wordCountSql } from "./utils.ts";
+import { findOwnedDocument, isPdfUpload, libraryRows, wordCountSql } from "./utils.ts";
 
 const MIB = 1024 * 1024;
 const MAX_PDF_SIZE_MIB = 25;
@@ -74,20 +74,17 @@ export const documentsRouter = new Hono<AuthEnv>()
         return c.json({ error: PDF_SIZE_ERROR }, 413);
       }
 
-      if (
-        file.type &&
-        file.type !== "application/pdf" &&
-        !file.name.toLowerCase().endsWith(".pdf")
-      ) {
-        return c.json({ error: "Only PDF uploads are supported" }, 400);
+      const pdf = Buffer.from(await file.arrayBuffer());
+      if (!isPdfUpload(file.name, file.type, pdf)) {
+        return c.json({ error: "Only PDF files can be added." }, 415);
       }
 
       const [upload] = await db
         .insert(documentUploads)
         .values({
           userId: c.var.user.id,
-          filename: file.name || "upload.pdf",
-          pdf: Buffer.from(await file.arrayBuffer()),
+          filename: file.name,
+          pdf,
         })
         .returning({ id: documentUploads.id });
 

@@ -1,0 +1,183 @@
+/*
+ * Theme: "Quiet" (Margin design C). Parchment, Literata and DM Sans.
+ * Raw variables are mapped to Tailwind utilities in `@theme inline` below,
+ * so components use `bg-page`, `text-fg-muted`, `border-border` and so on.
+ * Reader themes override the same raw variables via `data-theme` on the
+ * reader root, which re-themes every utility inside it.
+ */
+
+:root,
+[data-theme="sepia"] {
+  color-scheme: light;
+  --page: #f2ebdd;
+  --surface: rgb(251 247 239 / 0.55);
+  --surface-solid: #fbf7ef;
+  --soft: #e9dfcc;
+  --fg: #33291f;
+  --fg-secondary: #6a5d4d;
+  --fg-muted: #a09380;
+  --border: #e2d7c3;
+  --border-strong: #cdbe9f;
+  --accent: #a07d3b;
+  --inverse: #33291f;
+  --fg-inverse: #f2ebdd;
+  --success: #7e9a6b;
+  --danger: #9b3b2e;
+  --danger-hover: #7f2e23;
+
+  --hl-yellow: rgb(232 196 92 / 0.42);
+  --hl-green: rgb(126 154 107 / 0.36);
+  --hl-blue: rgb(110 146 186 / 0.32);
+  --hl-pink: rgb(206 120 140 / 0.32);
+
+  --cover-1: #3b4a3d;
+  --cover-2: #6e2e2a;
+  --cover-3: #2f3b52;
+  --cover-4: #4f3a4c;
+  --cover-5: #b88a3e;
+  --cover-6: #5a4636;
+  --cover-7: #7c8a6e;
+  --cover-8: #8a5a3c;
+  --cover-fg: #efe7d6;
+}
+
+/* Reader themes: scoped to the reader root. */
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #fbf9f4;
+  --surface: rgb(255 255 255 / 0.7);
+  --surface-solid: #ffffff;
+  --soft: #efebe2;
+  --fg: #26221d;
+  --fg-secondary: #5c554b;
+  --fg-muted: #9a9286;
+  --border: #e6e0d4;
+  --border-strong: #cfc6b5;
+  --inverse: #26221d;
+  --fg-inverse: #fbf9f4;
+}
+
+[data-theme="linen"] {
+  color-scheme: light;
+  --page: #f4efe6;
+  --surface: rgb(250 246 238 / 0.7);
+  --surface-solid: #faf6ee;
+  --soft: #e8e0d1;
+  --fg: #2a2621;
+  --fg-secondary: #5b534a;
+  --fg-muted: #958b7e;
+  --border: #ded5c4;
+  --border-strong: #c9bca6;
+  --accent: #b0603a;
+  --inverse: #2a2621;
+  --fg-inverse: #f4efe6;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --page: #1c1a17;
+  --surface: rgb(40 37 33 / 0.7);
+  --surface-solid: #282521;
+  --soft: #322e29;
+  --fg: #e6ddcf;
+  --fg-secondary: #b8ad9d;
+  --fg-muted: #857b6e;
+  --border: #3a352f;
+  --border-strong: #514a41;
+  --accent: #d0a65c;
+  --inverse: #e6ddcf;
+  --fg-inverse: #1c1a17;
+  --danger: #d07462;
+  --danger-hover: #e08a78;
+  --hl-yellow: rgb(208 166 92 / 0.32);
+  --hl-green: rgb(126 154 107 / 0.34);
+  --hl-blue: rgb(110 146 186 / 0.34);
+  --hl-pink: rgb(206 120 140 / 0.32);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-solid: var(--surface-solid);
+  --color-soft: var(--soft);
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-inverse: var(--fg-inverse);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-inverse: var(--inverse);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-hl-yellow: var(--hl-yellow);
+  --color-hl-green: var(--hl-green);
+  --color-hl-blue: var(--hl-blue);
+  --color-hl-pink: var(--hl-pink);
+  --color-cover-1: var(--cover-1);
+  --color-cover-2: var(--cover-2);
+  --color-cover-3: var(--cover-3);
+  --color-cover-4: var(--cover-4);
+  --color-cover-5: var(--cover-5);
+  --color-cover-6: var(--cover-6);
+  --color-cover-7: var(--cover-7);
+  --color-cover-8: var(--cover-8);
+  --color-cover-fg: var(--cover-fg);
+
+  --font-serif: "Literata", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --tracking-label: 0.14em;
+
+  --radius-control: 10px;
+  --radius-card: 18px;
+
+  --shadow-dock: 0 20px 40px -20px rgb(60 40 15 / 0.35);
+  --shadow-popover: 0 24px 48px -24px rgb(60 40 15 / 0.4), 0 2px 6px rgb(60 40 15 / 0.08);
+  --shadow-cover: 0 22px 26px -20px rgb(50 35 15 / 0.55), inset 4px 0 0 rgb(0 0 0 / 0.13);
+  --shadow-cover-sm: 0 14px 18px -14px rgb(50 35 15 / 0.6), inset 3px 0 0 rgb(0 0 0 / 0.14);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 12px uppercase tracked label used across the Quiet design. */
+@utility label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--fg-muted);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background: var(--page);
+    color: var(--fg);
+  }
+
+  /* Thin scrollbars in theme colors (they follow the reader themes too). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  *:hover {
+    scrollbar-color: var(--fg-muted) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}

@@ -12,6 +12,21 @@ export type LibraryItem = {
   pageCount: number | null;
   /** 0–1, how far the user has read. */
   progress: number;
+  /** Display title (filename without extension); optional until the server sends it. */
+  title?: string;
+  /** When the reading position last moved. */
+  lastReadAt?: string | null;
+  highlightCount?: number;
+  wordCount?: number;
+  minutesLeft?: number | null;
+  /** PDF page of the reading position. */
+  page?: number | null;
+  sectionTitle?: string | null;
+  finished?: boolean;
+  /** A first-page cover image exists (see `thumbnailUrl`). */
+  hasThumbnail?: boolean;
+  /** Cover color picked by the reader ("#rrggbb"); null = automatic. */
+  coverColor?: string | null;
 };
 
 export type DocumentStatus =
@@ -29,7 +44,7 @@ export type ReadingBlock = {
   /** Code keeps "\n" and indentation; figures have "". */
   text: string;
   marks: TextMark[];
-  /** Figure image size in pixels (rendered at 2× PDF size). */
+  /** Figure image size in pixels (rendered at 2× PDF size, 4× for figures under 300pt wide). */
   figure: { width: number; height: number } | null;
   pageStart: number;
   pageEnd: number;
@@ -85,6 +100,14 @@ export async function uploadDocument(file: File): Promise<{ id: string }> {
   return request("", { method: "POST", body });
 }
 
+/** Set the library cover color ("#rrggbb"), or null for the automatic cover. */
+export function updateCoverColor(id: string, coverColor: string | null) {
+  return request<{ id: string; coverColor: string | null }>(
+    `/${enc(id)}`,
+    json("PATCH", { coverColor }),
+  );
+}
+
 export function deleteDocument(id: string) {
   return request<void>(`/${enc(id)}`, { method: "DELETE" });
 }
@@ -95,6 +118,11 @@ export function fetchDocumentStatus(id: string, signal?: AbortSignal) {
 
 export function fetchDocumentContent(id: string, signal?: AbortSignal) {
   return request<DocumentContent>(`/${enc(id)}/content`, { signal });
+}
+
+/** First-page cover image (sent with the session cookie). */
+export function thumbnailUrl(id: string): string {
+  return `${API_URL}/api/documents/${enc(id)}/thumbnail`;
 }
 
 /** Image URL of a figure block (sent with the session cookie). */
@@ -151,8 +179,12 @@ export function saveProgress(id: string, position: TextPosition) {
   return request<void>(`/${enc(id)}/annotations/progress`, json("PUT", position));
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}/api/documents${path}`, {
+function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return apiRequest<T>(`/api/documents${path}`, init);
+}
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: "include",
   });
@@ -162,6 +194,88 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+// ---- Reading sessions, stats and cross-document highlights ----
+
+/** Cumulative totals for one reading session; re-sending is safe. */
+export type SessionTotals = {
+  startedAt: string;
+  activeSeconds: number;
+  startSeq: number;
+  endSeq: number;
+  pagesRead: number;
+  wordsRead: number;
+};
+
+export function putReadingSession(
+  documentId: string,
+  sessionId: string,
+  totals: SessionTotals,
+  options: { keepalive?: boolean } = {},
+) {
+  return request<void>(`/${enc(documentId)}/sessions/${enc(sessionId)}`, {
+    ...json("PUT", totals),
+    keepalive: options.keepalive,
+  });
+}
+
+export type CalendarDay = { date: string; minutes: number };
+
+export type StatsSummary = {
+  streak: { current: number; best: number; readToday: boolean };
+  week: { minutes: number; pagesRead: number; highlights: number; sessions: number };
+  calendar: { days: CalendarDay[]; averageMinutes: number };
+  library: { documents: number; finished: number; highlights: number };
+  continue: {
+    documentId: string;
+    title: string;
+    page: number | null;
+    pageCount: number | null;
+    progress: number;
+    hasThumbnail?: boolean;
+    coverColor?: string | null;
+    section: { seq: number; text: string; level: number | null } | null;
+    minutesLeft: number | null;
+    minutesLeftInSection: number | null;
+  } | null;
+  wordsPerMinute: number;
+};
+
+export type StatsDetail = {
+  from: string;
+  to: string;
+  /** One entry per day, oldest first, ending today. */
+  daily: CalendarDay[];
+  weekly: Array<{ weekStart: string; minutes: number; pagesRead: number; sessions: number }>;
+  topDocuments: Array<{ documentId: string; title: string; minutes: number }>;
+  /** Minutes per local hour, 0–23. */
+  timeOfDay: Array<{ hour: number; minutes: number }>;
+  streak: { current: number; best: number; readToday: boolean };
+  totals: { minutes: number; sessions: number; pagesRead: number };
+  averageSessionMinutes: number;
+  wordsPerMinute: number;
+};
+
+export type NotebookHighlight = Highlight & {
+  document: { id: string; title: string };
+  section: { seq: number; text: string } | null;
+};
+
+export function fetchStatsSummary(tz: string, signal?: AbortSignal) {
+  return apiRequest<StatsSummary>(`/api/stats/summary?tz=${enc(tz)}`, { signal });
+}
+
+export function fetchStatsDetail(tz: string, weeks: number, signal?: AbortSignal) {
+  return apiRequest<StatsDetail>(`/api/stats/detail?tz=${enc(tz)}&weeks=${weeks}`, { signal });
+}
+
+export function fetchReadingRate(signal?: AbortSignal) {
+  return apiRequest<{ wordsPerMinute: number }>(`/api/stats/reading-rate`, { signal });
+}
+
+export function fetchAllHighlights(signal?: AbortSignal) {
+  return apiRequest<{ highlights: NotebookHighlight[] }>(`/api/highlights`, { signal });
 }
 
 function defaultError(status: number): string {

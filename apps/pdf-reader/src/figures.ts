@@ -4,6 +4,9 @@ import type { BBox, PageFigure } from "./types.ts";
 
 /** Figures are rendered at this many pixels per PDF point (2 = crisp on retina). */
 const RENDER_SCALE = 2;
+/** Small figures (narrower than this, in PDF points) render sharper, so the reader can enlarge them. */
+const SMALL_FIGURE_WIDTH = 300;
+const SMALL_FIGURE_SCALE = 4;
 const PAD = 4;
 
 type Graphic = BBox & { image: boolean };
@@ -97,7 +100,11 @@ export async function findFigureRegions(
 export async function renderRegions(page: PdfjsPage, regions: BBox[]): Promise<PageFigure[]> {
   if (regions.length === 0) return [];
   const { createCanvas } = await import("@napi-rs/canvas");
-  const viewport = page.getViewport({ scale: RENDER_SCALE });
+  // One render per page: at a higher scale when any figure on it is small.
+  const scale = regions.some((r) => width(r) < SMALL_FIGURE_WIDTH)
+    ? SMALL_FIGURE_SCALE
+    : RENDER_SCALE;
+  const viewport = page.getViewport({ scale });
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
@@ -109,10 +116,10 @@ export async function renderRegions(page: PdfjsPage, regions: BBox[]): Promise<P
 
   const figures: PageFigure[] = [];
   for (const [index, region] of regions.entries()) {
-    const x = Math.max(0, Math.floor(region.left * RENDER_SCALE));
-    const y = Math.max(0, Math.floor(region.top * RENDER_SCALE));
-    const w = Math.min(canvas.width - x, Math.ceil(width(region) * RENDER_SCALE));
-    const h = Math.min(canvas.height - y, Math.ceil(height(region) * RENDER_SCALE));
+    const x = Math.max(0, Math.floor(region.left * scale));
+    const y = Math.max(0, Math.floor(region.top * scale));
+    const w = Math.min(canvas.width - x, Math.ceil(width(region) * scale));
+    const h = Math.min(canvas.height - y, Math.ceil(height(region) * scale));
     if (w <= 0 || h <= 0) continue;
     const crop = createCanvas(w, h);
     crop.getContext("2d").drawImage(canvas, x, y, w, h, 0, 0, w, h);

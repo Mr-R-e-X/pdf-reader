@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -9,8 +10,8 @@ import {
   useState,
 } from "react";
 import type { Highlight, HighlightColor, ReadingBlock, TextPosition } from "@/lib/api";
-import { MARGIN_PX, type ReaderSettings } from "./reader-settings";
-import { lowerBound, positionOf, rectAt } from "./text-position";
+import type { ReaderSettings } from "./reader-settings";
+import { lowerBound, positionOf, rangeAt, rectAt } from "./text-position";
 
 /** Where the reader is: first visible character, last visible block, progress. */
 export type ReaderLocation = {
@@ -32,11 +33,21 @@ export type ReaderSelection = {
 
 export type ReaderHandle = {
   goTo: (position: TextPosition) => void;
+  /** Jump to a fraction (0–1) of the book's pages / scroll height. */
+  goToFraction: (fraction: number) => void;
   next: () => void;
   prev: () => void;
+  /** A DOM range over `length` characters at a position (for search flashes). */
+  rangeOf: (position: TextPosition, length: number) => Range | null;
 };
 
-const VERTICAL_MARGIN = 28;
+// Top and bottom page margin, and where a jump lands in scroll mode. Clears
+// the floating header (56px) and tray, so no line is ever hidden under them.
+const VERTICAL_MARGIN = 64;
+/** Side padding of a page, px (also the max in CSS `--reader-pad`). */
+const MAX_PAGE_PAD = 48;
+/** Room needed beside the text column to show notes in the margin. */
+const MARGIN_NOTE_ROOM = 240;
 
 type ReaderViewProps = {
   ref: React.Ref<ReaderHandle>;
@@ -53,6 +64,8 @@ type ReaderViewProps = {
   onHighlightClick: (id: string, rect: DOMRect) => void;
   /** A figure was tapped (to open it full-screen). */
   onFigureClick: (seq: number, src: string) => void;
+  /** A tap in the middle of the page (show/hide the reader chrome). */
+  onCenterTap: () => void;
 };
 
 export default function ReaderView({
@@ -67,10 +80,18 @@ export default function ReaderView({
   onSelectionChange,
   onHighlightClick,
   onFigureClick,
+  onCenterTap,
 }: ReaderViewProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const paged = settings.mode === "paged";
+  // A note opened inline under its paragraph (when there's no margin room).
+  const [expandedNote, setExpandedNote] = useState<string | null>(null);
+  const [marginRoom, setMarginRoom] = useState(false);
+  const [marginCards, setMarginCards] = useState<MarginCard[]>([]);
+  /** Half the page width (paged mode), to place margin notes beside the centered page. */
+  const [pageHalf, setPageHalf] = useState(0);
 
   // The text position to keep on screen across re-layouts (font, size, mode).
   const anchorRef = useRef<TextPosition | null>(initialPosition);
@@ -80,9 +101,41 @@ export default function ReaderView({
     onSelectionChange,
     onHighlightClick,
     onFigureClick,
+    onCenterTap,
   });
 
-  const segments = useMemo(() => segmentsBySeq(blocks, highlights), [blocks, highlights]);
+  // Notes are numbered in reading order.
+  const noteNumbers = useMemo(() => {
+    const noted = highlights
+      .filter((h) => h.note)
+      .sort((a, b) => a.startSeq - b.startSeq || a.startOffset - b.startOffset);
+    return new Map(noted.map((h, i) => [h.id, i + 1]));
+  }, [highlights]);
+  const highlightById = useMemo(() => new Map(highlights.map((h) => [h.id, h])), [highlights]);
+
+  const segments = useMemo(
+    () => segmentsBySeq(blocks, highlights, noteNumbers),
+    [blocks, highlights, noteNumbers],
+  );
+
+  // First paragraph after each chapter heading gets a drop cap.
+  const dropCaps = useMemo(() => {
+    const seqs = new Set<number>();
+    if (!settings.dropCap) return seqs;
+    // Chapters are the document's top heading level (papers often have no H1).
+    const top = Math.min(3, ...blocks.filter((b) => b.kind === "heading").map((b) => b.level ?? 3));
+    let armed = false;
+    for (const b of blocks) {
+      if (b.kind === "heading" && (b.level ?? 3) <= top) armed = true;
+      else if (armed && b.kind === "paragraph" && b.text.length > 80) {
+        seqs.add(b.seq);
+        armed = false;
+      } else if (armed && b.kind !== "caption" && b.kind !== "figure") armed = false;
+    }
+    return seqs;
+  }, [blocks, settings.dropCap]);
+
+  const expandedEndSeq = expandedNote ? highlightById.get(expandedNote)?.endSeq : undefined;
 
   // --- geometry helpers -----------------------------------------------------
 
@@ -183,6 +236,7 @@ export default function ReaderView({
 
     if (!paged) {
       content.removeAttribute("style");
+      setMarginRoom((viewport.clientWidth - content.offsetWidth) / 2 >= MARGIN_NOTE_ROOM);
       const anchor = anchorRef.current;
       const rect = anchor ? rectAt(content, anchor) : null;
       if (rect) {
@@ -194,7 +248,10 @@ export default function ReaderView({
 
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
-    const margin = Math.round(Math.min(MARGIN_PX[settings.margin], width * 0.08));
+    const margin = Math.round(Math.min(MAX_PAGE_PAD, Math.max(16, width * 0.06)));
+    const frame = frameRef.current;
+    setMarginRoom(frame ? (frame.clientWidth - width) / 2 >= MARGIN_NOTE_ROOM : false);
+    setPageHalf(width / 2);
     const columnWidth = width - 2 * margin;
     Object.assign(content.style, {
       width: `${columnWidth}px`,
@@ -211,13 +268,24 @@ export default function ReaderView({
     const anchor = anchorRef.current;
     const page = anchor ? Math.min(count - 1, pageOfPosition(anchor, width)) : 0;
     setPages({ page, count, stride: width, animate: false });
-  }, [paged, settings.margin, pageOfPosition, reportScrollLocation]);
+  }, [paged, pageOfPosition, reportScrollLocation]);
 
+  // Everything that changes how text flows must re-run the layout.
   useLayoutEffect(
     function layOutForSettings() {
       relayout();
     },
-    [relayout, blocks, settings.fontSize, settings.font, settings.lineHeight],
+    [
+      relayout,
+      blocks,
+      settings.fontSize,
+      settings.typeface,
+      settings.spacing,
+      settings.width,
+      dropCaps,
+      noteNumbers,
+      expandedNote,
+    ],
   );
 
   useEffect(
@@ -230,11 +298,19 @@ export default function ReaderView({
         frame = requestAnimationFrame(relayout);
       });
       observer.observe(viewport);
-      // Web fonts can finish loading after the first layout.
-      void document.fonts?.ready.then(() => relayout());
+      if (frameRef.current) observer.observe(frameRef.current);
+      // Web fonts (e.g. a newly picked typeface) can finish loading after
+      // the first layout.
+      const onFontsLoaded = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(relayout);
+      };
+      void document.fonts?.ready.then(onFontsLoaded);
+      document.fonts?.addEventListener("loadingdone", onFontsLoaded);
       return () => {
         cancelAnimationFrame(frame);
         observer.disconnect();
+        document.fonts?.removeEventListener("loadingdone", onFontsLoaded);
       };
     },
     [relayout],
@@ -328,10 +404,74 @@ export default function ReaderView({
     [paged, pageOfPosition],
   );
 
-  useImperativeHandle(ref, () => ({ goTo, next: () => turn(1), prev: () => turn(-1) }), [
-    goTo,
-    turn,
-  ]);
+  const goToFraction = useCallback(
+    (fraction: number) => {
+      const f = Math.min(1, Math.max(0, fraction));
+      const viewport = viewportRef.current;
+      if (!viewport) return;
+      if (paged) {
+        userNavigated.current = true;
+        setPages((p) => ({ ...p, page: Math.round(f * (p.count - 1)), animate: false }));
+      } else {
+        viewport.scrollTop = f * (viewport.scrollHeight - viewport.clientHeight);
+      }
+    },
+    [paged],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      goTo,
+      goToFraction,
+      next: () => turn(1),
+      prev: () => turn(-1),
+      rangeOf: (position, length) =>
+        contentRef.current ? rangeAt(contentRef.current, position, length) : null,
+    }),
+    [goTo, goToFraction, turn],
+  );
+
+  // --- notes in the margin ----------------------------------------------------------
+
+  useLayoutEffect(
+    function placeMarginNotes() {
+      const content = contentRef.current;
+      const frame = frameRef.current;
+      if (!marginRoom || !content || !frame) {
+        setMarginCards([]);
+        return;
+      }
+      const refs = [...content.querySelectorAll<HTMLElement>(".note-ref[data-note-id]")];
+      const cards: MarginCard[] = [];
+      if (paged) {
+        const frameTop = frame.getBoundingClientRect().top;
+        for (const el of refs) {
+          const r = el.getBoundingClientRect();
+          // Only markers on the visible page (measured against the content's
+          // own origin, so an in-flight page-turn animation doesn't matter).
+          if (pageOfRect(r, pages.stride) !== pages.page) continue;
+          cards.push({ id: el.dataset.noteId!, top: r.top - frameTop });
+        }
+      } else {
+        const contentTop = content.getBoundingClientRect().top;
+        for (const el of refs) {
+          cards.push({ id: el.dataset.noteId!, top: el.getBoundingClientRect().top - contentTop });
+        }
+      }
+      cards.sort((a, b) => a.top - b.top);
+      setMarginCards(cards);
+    },
+    [marginRoom, paged, pages, pageOfRect, noteNumbers, highlights, settings],
+  );
+
+  function onNoteRefClick(id: string, el: HTMLElement) {
+    if (marginRoom) {
+      callbacks.current.onHighlightClick(id, el.getBoundingClientRect());
+      return;
+    }
+    setExpandedNote((current) => (current === id ? null : id));
+  }
 
   useEffect(
     function turnPagesWithKeyboard() {
@@ -402,6 +542,21 @@ export default function ReaderView({
       return;
     }
 
+    const noteRef = (e.target as Element).closest<HTMLElement>(".note-ref[data-note-id]");
+    if (noteRef) {
+      onNoteRefClick(noteRef.dataset.noteId!, noteRef);
+      return;
+    }
+
+    const inlineNote = (e.target as Element).closest<HTMLElement>("[data-note-for]");
+    if (inlineNote) {
+      callbacks.current.onHighlightClick(
+        inlineNote.dataset.noteFor!,
+        inlineNote.getBoundingClientRect(),
+      );
+      return;
+    }
+
     const mark = (e.target as Element).closest<HTMLElement>("mark[data-highlight-id]");
     if (mark) {
       const rect =
@@ -410,11 +565,15 @@ export default function ReaderView({
       callbacks.current.onHighlightClick(mark.dataset.highlightId!, rect);
       return;
     }
-    if (!paged) return;
+    if (!paged) {
+      callbacks.current.onCenterTap();
+      return;
+    }
     const box = viewportRef.current!.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width;
     if (x < 0.3) turn(-1);
     else if (x > 0.7) turn(1);
+    else callbacks.current.onCenterTap();
   }
 
   const reportSelection = useCallback(() => {
@@ -490,30 +649,125 @@ export default function ReaderView({
     [callbacks, reportSelection],
   );
 
+  const cards = marginCards.flatMap((card) => {
+    const h = highlightById.get(card.id);
+    return h?.note ? [{ ...card, note: h.note, n: noteNumbers.get(card.id) ?? 0 }] : [];
+  });
+  const marginLayer =
+    cards.length > 0 ? (
+      <MarginNotes
+        cards={cards}
+        left={paged ? `calc(50% + ${pageHalf + 28}px)` : "calc(100% + 28px)"}
+        onOpen={(id, rect) => callbacks.current.onHighlightClick(id, rect)}
+      />
+    ) : null;
+
+  return (
+    <div ref={frameRef} className="relative h-full">
+      <div
+        ref={viewportRef}
+        className={`reader-viewport ${paged ? "is-paged" : "is-scroll"}`}
+        tabIndex={-1}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onClick={onClick}
+      >
+        <div
+          ref={contentRef}
+          className={`reader-content ${pages.animate ? "is-animated" : ""}`}
+          style={paged ? { transform: `translateX(${-pages.page * pages.stride}px)` } : undefined}
+        >
+          {blocks.map((block) => (
+            <Fragment key={block.seq}>
+              <Block
+                block={block}
+                segments={segments.get(block.seq)}
+                figureSrc={block.figure ? figureSrc(block.seq) : undefined}
+                dropCap={dropCaps.has(block.seq)}
+                expandedNote={expandedEndSeq === block.seq ? expandedNote : null}
+              />
+              {expandedNote && expandedEndSeq === block.seq ? (
+                <InlineNote
+                  id={expandedNote}
+                  n={noteNumbers.get(expandedNote) ?? 0}
+                  note={highlightById.get(expandedNote)?.note ?? ""}
+                />
+              ) : null}
+            </Fragment>
+          ))}
+          {!paged ? marginLayer : null}
+        </div>
+      </div>
+      {paged ? marginLayer : null}
+    </div>
+  );
+}
+
+type MarginCard = { id: string; top: number };
+
+type MarginNotesProps = {
+  cards: Array<MarginCard & { note: string; n: number }>;
+  /** CSS left offset of the notes column. */
+  left: string;
+  onOpen: (id: string, rect: DOMRect) => void;
+};
+
+/**
+ * Note cards beside the text column, each level with its marker. Cards are
+ * pushed down so they never overlap.
+ */
+function MarginNotes({ cards, left, onOpen }: MarginNotesProps) {
+  const layer = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(
+    function stackCardsWithoutOverlap() {
+      const els = [...(layer.current?.children ?? [])] as HTMLElement[];
+      let bottom = -Infinity;
+      els.forEach((el, i) => {
+        const top = Math.max(cards[i]?.top ?? 0, bottom + 8);
+        el.style.top = `${top}px`;
+        bottom = top + el.offsetHeight;
+      });
+    },
+    [cards],
+  );
+
   return (
     <div
-      ref={viewportRef}
-      className={`reader-viewport ${paged ? "is-paged" : "is-scroll"}`}
-      tabIndex={-1}
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onClick={onClick}
+      ref={layer}
+      aria-label="Notes"
+      style={{ left }}
+      className="pointer-events-none absolute top-0 w-[200px] select-none"
     >
-      <div
-        ref={contentRef}
-        className={`reader-content ${pages.animate ? "is-animated" : ""}`}
-        style={paged ? { transform: `translateX(${-pages.page * pages.stride}px)` } : undefined}
-      >
-        {blocks.map((block) => (
-          <Block
-            key={block.seq}
-            block={block}
-            segments={segments.get(block.seq)}
-            figureSrc={block.figure ? figureSrc(block.seq) : undefined}
-          />
-        ))}
-      </div>
+      {cards.map((card) => (
+        <button
+          key={card.id}
+          type="button"
+          onClick={(e) => onOpen(card.id, e.currentTarget.getBoundingClientRect())}
+          className="pointer-events-auto absolute left-0 w-full rounded-xl border-l-2 border-accent bg-surface px-3 py-2 text-left font-sans text-xs leading-relaxed text-fg-secondary transition-colors hover:bg-surface-solid hover:text-fg"
+        >
+          <span className="mb-0.5 block font-medium text-accent">Note {card.n}</span>
+          <span className="line-clamp-5">{card.note}</span>
+        </button>
+      ))}
     </div>
+  );
+}
+
+type InlineNoteProps = {
+  id: string;
+  n: number;
+  note: string;
+};
+
+/** A note opened under its paragraph. Not a `[data-seq]` block: no text position. */
+function InlineNote({ id, n, note }: InlineNoteProps) {
+  return (
+    <aside className="inline-note" data-note-for={id} role="note">
+      <b className="font-medium text-accent">Note {n} · </b>
+      {note}
+      <span className="ml-1 text-fg-muted underline underline-offset-2">Edit</span>
+    </aside>
   );
 }
 
@@ -523,6 +777,8 @@ type Segment = {
   italic: boolean;
   code: boolean;
   highlight?: { id: string; color: HighlightColor; hasNote: boolean };
+  /** Number of the note that ends with this segment (renders a marker). */
+  noteN?: number;
 };
 
 type BlockProps = {
@@ -530,10 +786,23 @@ type BlockProps = {
   /** Styled/highlighted pieces; undefined for plain blocks. */
   segments: Segment[] | undefined;
   figureSrc: string | undefined;
+  dropCap: boolean;
+  /** Id of the note expanded after this block (marks its marker). */
+  expandedNote: string | null;
 };
 
-/** One block. Memoized: only blocks whose highlights change re-render. */
-const Block = memo(function Block({ block, segments, figureSrc }: BlockProps) {
+/**
+ * One block. Memoized: only blocks whose highlights change re-render.
+ * Everything inside `[data-seq]` must be the block's text and nothing else:
+ * text positions are counted over its text nodes.
+ */
+const Block = memo(function Block({
+  block,
+  segments,
+  figureSrc,
+  dropCap,
+  expandedNote,
+}: BlockProps) {
   if (block.kind === "figure" && block.figure) {
     return (
       <figure data-seq={block.seq} className="block figure">
@@ -542,9 +811,7 @@ const Block = memo(function Block({ block, segments, figureSrc }: BlockProps) {
           alt={`Figure from page ${block.pageStart}`}
           width={block.figure.width}
           height={block.figure.height}
-          // Images are rendered at 2× PDF size. Large figures fill the text
-          // column so their labels stay legible; small ones keep their size.
-          style={{ width: block.figure.width / 2 > 280 ? "100%" : `${block.figure.width / 2}px` }}
+          style={{ width: figureWidth(block.figure.width, block.figure.height) }}
           loading="lazy"
           decoding="async"
           crossOrigin="use-credentials"
@@ -554,7 +821,9 @@ const Block = memo(function Block({ block, segments, figureSrc }: BlockProps) {
     );
   }
 
-  const children = segments ? segments.map(renderSegment) : block.text;
+  const children = segments
+    ? segments.map((segment, i) => renderSegment(segment, i, expandedNote))
+    : block.text;
 
   if (block.kind === "heading") {
     const Tag = (["h2", "h3", "h4"] as const)[(block.level ?? 3) - 1]!;
@@ -572,27 +841,58 @@ const Block = memo(function Block({ block, segments, figureSrc }: BlockProps) {
     );
   }
   return (
-    <p data-seq={block.seq} className={`block ${block.kind}`}>
+    <p data-seq={block.seq} className={`block ${block.kind}${dropCap ? " drop-cap" : ""}`}>
       {children}
     </p>
   );
 });
 
+/** Graphics narrower than this (in PDF points) are icons or logos: keep their size. */
+const TINY_FIGURE = 120;
+
+/** A figure takes at most this share of the page height (room for caption and text). */
+const FIGURE_MAX_PAGE_SHARE = 0.75;
+/** Never enlarge past this multiple of the stored pixels (beyond it, edges blur). */
+const FIGURE_MAX_UPSCALE = 1.5;
+
+/**
+ * Figures are rendered at 2× PDF size (4× for small ones). Each scales with
+ * the screen: as large as the column width and 75% of the page height allow
+ * (keeping its aspect ratio), but no more than 1.5× its stored pixels, so it
+ * grows on big screens without going soft.
+ */
+function figureWidth(width: number, height: number) {
+  if (width / 2 < TINY_FIGURE) return `${width / 2}px`;
+  const aspect = (width / Math.max(1, height)).toFixed(4);
+  const maxHeight = `var(--page-height, 80vh) * ${FIGURE_MAX_PAGE_SHARE}`;
+  return `min(100%, calc(${maxHeight} * ${aspect}), ${Math.round(width * FIGURE_MAX_UPSCALE)}px)`;
+}
+
 /** Styles nest inside the highlight, so the text stays one flat run of characters. */
-function renderSegment(segment: Segment, i: number) {
+function renderSegment(segment: Segment, i: number, expandedNote: string | null) {
   let node: React.ReactNode = segment.text;
   if (segment.code) node = <code className="inline-code">{node}</code>;
   if (segment.italic) node = <em>{node}</em>;
   if (segment.bold) node = <strong>{node}</strong>;
   if (segment.highlight) {
+    const id = segment.highlight.id;
     return (
-      <mark
-        key={i}
-        data-highlight-id={segment.highlight.id}
-        className={`hl hl-${segment.highlight.color}${segment.highlight.hasNote ? " has-note" : ""}`}
-      >
-        {node}
-      </mark>
+      <Fragment key={i}>
+        <mark data-highlight-id={id} className={`hl hl-${segment.highlight.color}`}>
+          {node}
+        </mark>
+        {segment.noteN ? (
+          // Empty element; the number is drawn by CSS (no text node).
+          <sup
+            className="note-ref"
+            data-note-id={id}
+            data-n={segment.noteN}
+            role="button"
+            aria-label={`Note ${segment.noteN}`}
+            aria-expanded={expandedNote === id}
+          />
+        ) : null}
+      </Fragment>
     );
   }
   return <span key={i}>{node}</span>;
@@ -603,7 +903,11 @@ function renderSegment(segment: Segment, i: number) {
  * Where highlights overlap, the most recent one wins. Blocks with no styles
  * or highlights are left out (rendered as plain text).
  */
-function segmentsBySeq(blocks: ReadingBlock[], highlights: Highlight[]): Map<number, Segment[]> {
+function segmentsBySeq(
+  blocks: ReadingBlock[],
+  highlights: Highlight[],
+  noteNumbers: Map<string, number>,
+): Map<number, Segment[]> {
   const bySeq = new Map<number, ReadingBlock>(blocks.map((b) => [b.seq, b]));
   const spans = new Map<number, Array<{ from: number; to: number; h: Highlight }>>();
   const ordered = [...highlights].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -663,6 +967,18 @@ function segmentsBySeq(blocks: ReadingBlock[], highlights: Highlight[]): Map<num
       ) {
         prev.text += segment.text;
       } else segments.push(segment);
+    }
+    // A note marker goes right after the last piece of its highlight.
+    for (const { h, to } of list) {
+      const n = noteNumbers.get(h.id);
+      if (!n || h.endSeq !== block.seq) continue;
+      let at = 0;
+      let last: Segment | undefined;
+      for (const segment of segments) {
+        at += segment.text.length;
+        if (at <= to && segment.highlight?.id === h.id) last = segment;
+      }
+      if (last) last.noteN = n;
     }
     result.set(block.seq, segments);
   }

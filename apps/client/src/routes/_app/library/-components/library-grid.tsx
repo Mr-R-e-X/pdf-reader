@@ -1,0 +1,120 @@
+import { Link } from "@tanstack/react-router";
+import { Check, LoaderCircle, TriangleAlert } from "lucide-react";
+import BookCover from "@/components/book-cover";
+import ProgressRing from "@/components/progress-ring";
+import { thumbnailUrl, type LibraryItem } from "@/lib/api";
+import { documentTitle, readingState } from "@/lib/library";
+import AddPdfTile from "./add-pdf-tile";
+import DocumentActions from "./document-actions";
+
+type LibraryGridProps = {
+  items: LibraryItem[];
+  showAddTile: boolean;
+};
+
+export default function LibraryGrid({ items, showAddTile }: LibraryGridProps) {
+  return (
+    <ul className="grid grid-cols-2 gap-x-[18px] gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-x-7 sm:gap-y-10">
+      {showAddTile ? (
+        <li>
+          <AddPdfTile />
+        </li>
+      ) : null}
+      {items.map((item) => (
+        <li key={item.id}>
+          <LibraryTile item={item} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type LibraryTileProps = {
+  item: LibraryItem;
+};
+
+function LibraryTile({ item }: LibraryTileProps) {
+  const title = documentTitle(item);
+  const byline = item.pageCount ? `${item.pageCount} pages` : undefined;
+
+  if (item.status !== "completed") {
+    const failed = item.status === "failed";
+    return (
+      <div className="group relative">
+        <BookCover id={item.id} title={title} muted>
+          <span className="absolute inset-0 grid place-items-center text-fg-muted [&_svg]:size-7">
+            {failed ? (
+              <TriangleAlert aria-hidden="true" />
+            ) : (
+              <LoaderCircle className="animate-spin" aria-hidden="true" />
+            )}
+          </span>
+        </BookCover>
+        <div className="absolute top-2.5 right-2.5">
+          <DocumentActions item={item} title={title} alwaysVisible={failed} />
+        </div>
+        <h4 className="mt-3.5 line-clamp-2 font-serif text-base leading-snug text-fg-secondary">
+          {title}
+        </h4>
+        <p
+          className={
+            failed ? "mt-0.5 line-clamp-2 text-xs text-danger" : "mt-0.5 text-xs text-fg-muted"
+          }
+          title={failed ? (item.error ?? undefined) : undefined}
+        >
+          {failed ? (item.error ?? "Couldn’t read this PDF") : "Preparing…"}
+        </p>
+      </div>
+    );
+  }
+
+  const state = readingState(item);
+  const pct = Math.round(item.progress * 100);
+
+  return (
+    <div className="group relative">
+      <Link
+        to="/read/$documentId"
+        params={{ documentId: item.id }}
+        // The cover carries the title; name the link for screen readers.
+        aria-label={`${title}, ${state === "unread" ? "unread" : state === "finished" ? "finished" : `${pct}% read`}`}
+        title={title}
+        className="block"
+      >
+        <BookCover
+          id={item.id}
+          title={title}
+          byline={byline}
+          thumbnailSrc={item.hasThumbnail ? thumbnailUrl(item.id) : null}
+          color={item.coverColor}
+        >
+          {state === "reading" ? (
+            // The ring sits inset inside the disc so the arc never meets its edge.
+            <span
+              aria-label={`${pct}% read`}
+              className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-surface-solid text-fg shadow-sm"
+            >
+              <ProgressRing
+                value={item.progress}
+                size={32}
+                stroke={2}
+                className="[grid-area:1/1]"
+              />
+              <span className="text-xs leading-none font-medium tracking-tight tabular-nums [grid-area:1/1]">
+                {pct}
+              </span>
+            </span>
+          ) : null}
+          {state === "finished" ? (
+            <span className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-surface-solid text-success shadow-sm [&_svg]:size-4">
+              <Check aria-label="Finished" />
+            </span>
+          ) : null}
+        </BookCover>
+      </Link>
+      <div className="absolute top-2.5 left-2.5">
+        <DocumentActions item={item} title={title} />
+      </div>
+    </div>
+  );
+}

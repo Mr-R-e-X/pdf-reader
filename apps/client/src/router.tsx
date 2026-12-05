@@ -11,6 +11,7 @@ export function getRouter() {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
     scrollRestoration: true,
+    scrollToTopSelectors: ["#app-scroll"],
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
   });

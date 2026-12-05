@@ -31,6 +31,7 @@ export {
 export { clusterWords, clusterLines } from "./cluster.ts";
 export { layoutPage, assembleBlocks } from "./layout.ts";
 export { shutdownPool, DEFAULT_POOL_SIZE } from "./pool.ts";
+export { renderThumbnail, type PdfThumbnail } from "./thumbnail.ts";
 
 export type ParsePdfOptions = {
   /** 1-based page numbers to include. Defaults to all pages. */

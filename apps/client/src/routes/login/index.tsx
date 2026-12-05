@@ -1,10 +1,8 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { safeRedirectPath } from "@/lib/session";
-import loginCss from "./-login.css?url";
 
 export const Route = createFileRoute("/login/")({
   validateSearch: (search: Record<string, unknown>): { error?: string; redirect?: string } => {
@@ -15,8 +13,7 @@ export const Route = createFileRoute("/login/")({
     };
   },
   head: () => ({
-    meta: [{ title: "Sign in | PDF Reader" }],
-    links: [{ rel: "stylesheet", href: loginCss }],
+    meta: [{ title: "Sign in · Margin" }],
   }),
   component: Login,
 });
@@ -65,26 +62,29 @@ function Login() {
     (!attempted && callbackError ? "Google sign-in didn’t complete. Please try again." : undefined);
 
   return (
-    <main className="login">
-      <div className="login-content">
-        <div className="login-brand">
-          <span className="login-mark">
-            <FileText aria-hidden="true" />
-          </span>
-          <span>PDF Reader</span>
-        </div>
-
-        <section className="login-card" aria-labelledby="login-heading">
+    <main className="grid min-h-dvh place-items-center px-5 py-12">
+      <div className="w-full max-w-sm">
+        <p className="mb-12 text-center font-serif text-2xl italic">margin</p>
+        <section aria-labelledby="login-heading" className="flex flex-col gap-8 text-center">
           <div>
-            <h1 id="login-heading">Sign in to PDF Reader</h1>
-            <p>Use your Google account to sign in or create an account.</p>
+            <h1 id="login-heading" className="font-serif text-4xl font-light tracking-tight">
+              A quiet place to read.
+            </h1>
+            <p className="mt-3 text-fg-secondary">
+              Sign in with Google to open your library, or to start one.
+            </p>
           </div>
-          <Button className="login-google" disabled={pending} onClick={continueWithGoogle}>
-            <GoogleMark />
+          <Button
+            size="md"
+            className="h-12 w-full"
+            disabled={pending}
+            onClick={continueWithGoogle}
+            icon={<GoogleMark />}
+          >
             {pending ? "Opening Google…" : "Continue with Google"}
           </Button>
           {message ? (
-            <p className="login-error" role="alert">
+            <p role="alert" className="text-sm text-danger">
               {message}
             </p>
           ) : null}

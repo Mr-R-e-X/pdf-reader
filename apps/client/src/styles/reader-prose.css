@@ -1,0 +1,274 @@
+/*
+ * Reading text inside the reader engine. These rules style thousands of
+ * `.block` elements and the CSS-multicolumn pagination, which utilities
+ * can't express well. Colors come from the theme variables, so every
+ * reader theme applies. Anything here that changes text size or flow must
+ * also trigger a relayout in reader-view.tsx.
+ *
+ * Text rules are scoped to `.reader-content`: names like `.block` would
+ * otherwise also hit Tailwind's `block` utility everywhere in the app.
+ */
+
+@layer components {
+  .reader-viewport {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    font-size: var(--reader-font-size);
+    outline: none;
+  }
+
+  .reader-viewport.is-paged {
+    max-width: calc(var(--reader-measure) + 2 * var(--reader-pad));
+    margin-inline: auto;
+    overflow: hidden;
+  }
+
+  .reader-viewport.is-scroll {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .reader-content {
+    font-family: var(--reader-family);
+    line-height: var(--reader-line-height);
+    color: var(--fg);
+    hyphens: auto;
+    overflow-wrap: break-word;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+  }
+
+  .is-paged .reader-content {
+    column-fill: auto;
+  }
+
+  .is-scroll .reader-content {
+    position: relative;
+    max-width: var(--reader-measure);
+    margin: 0 auto;
+    /* Top clears the floating header (56px) with room to breathe. */
+    padding: 4.5rem 0 40vh;
+    box-sizing: content-box;
+    padding-inline: var(--reader-pad);
+  }
+
+  .reader-content.is-animated {
+    transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-content.is-animated {
+      transition: none;
+    }
+  }
+
+  .reader-content ::selection {
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+  }
+
+  .reader-content .block {
+    margin: 0 0 0.75em;
+    orphans: 2;
+    widows: 2;
+  }
+
+  .reader-content .block.paragraph {
+    text-align: justify;
+  }
+
+  .reader-content .block.list-item {
+    padding-left: 1.25em;
+    text-indent: -1.25em;
+    text-align: left;
+  }
+
+  .reader-content .block.heading {
+    margin: 1.5em 0 0.6em;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    text-align: left;
+    break-after: avoid;
+    break-inside: avoid;
+  }
+
+  .reader-content .block.heading:first-child {
+    margin-top: 0;
+  }
+
+  .reader-content .heading-1 {
+    font-size: 1.65em;
+    font-weight: 400;
+  }
+
+  .reader-content .heading-2 {
+    font-size: 1.3em;
+  }
+
+  .reader-content .heading-3 {
+    font-size: 1.08em;
+  }
+
+  .reader-content .block.code {
+    margin: 0.2em 0 1em;
+    padding: 0.8em 1em;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.78em;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    break-inside: avoid;
+    hyphens: none;
+  }
+
+  .reader-content .inline-code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.86em;
+  }
+
+  .reader-content .block.figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0.6em 0 0.4em;
+    break-inside: avoid;
+    /* Figures blend into the page color (below). The paged text lives in a
+       translated layer with a transparent backdrop, so each figure brings
+       the page color along as its own isolated backdrop to blend against. */
+    isolation: isolate;
+    background: var(--page);
+  }
+
+  .reader-content .block.figure img {
+    display: block;
+    margin-inline: auto;
+    cursor: zoom-in;
+    max-width: 100%;
+    max-height: calc(var(--page-height, 80vh) - 3.5em);
+    height: auto;
+    object-fit: contain;
+    border-radius: 0.25rem;
+    user-select: none;
+  }
+
+  /* White figure backgrounds take on the page color; dark ink stays dark. */
+  .reader-content .block.figure img {
+    mix-blend-mode: multiply;
+  }
+
+  /* Night: flip the figure to light-on-dark (hue-rotate keeps colored lines
+     close to their original hue), then let the black background take on the
+     page color. Slightly dimmed so figures don't glare. */
+  [data-theme="night"] .reader-content .block.figure img {
+    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92);
+    mix-blend-mode: screen;
+  }
+
+  .reader-content .block.caption {
+    margin: 0 0 1.3em;
+    color: var(--fg-secondary);
+    font-family: "DM Sans", system-ui, sans-serif;
+    font-size: 0.78em;
+    line-height: 1.45;
+    text-align: center;
+    break-before: avoid;
+  }
+
+  /* Drop cap on the first paragraph of a chapter. ::first-letter keeps the
+     text one run of characters, so text positions are unaffected. */
+  .reader-content .block.drop-cap::first-letter {
+    float: left;
+    margin: 0.06em 0.1em 0 0;
+    font-size: 3.3em;
+    line-height: 0.8;
+    font-weight: 400;
+    color: var(--accent);
+  }
+
+  @supports (initial-letter: 3) {
+    .reader-content .block.drop-cap::first-letter {
+      float: none;
+      margin: 0 0.12em 0 0;
+      font-size: inherit;
+      line-height: inherit;
+      initial-letter: 3;
+    }
+  }
+
+  /* Highlights: plain inline text, so copying stays clean. */
+  .reader-content .hl {
+    border-radius: 0.15em;
+    color: inherit;
+    cursor: pointer;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .reader-content .hl-yellow {
+    background: var(--hl-yellow);
+  }
+
+  .reader-content .hl-green {
+    background: var(--hl-green);
+  }
+
+  .reader-content .hl-blue {
+    background: var(--hl-blue);
+  }
+
+  .reader-content .hl-pink {
+    background: var(--hl-pink);
+  }
+
+  /* Note marker after a noted highlight. The number comes from CSS, so the
+     marker adds no text node (text positions stay exact). */
+  .note-ref {
+    display: inline-block;
+    min-width: 1.15em;
+    height: 1.15em;
+    margin-left: 0.15em;
+    padding: 0 0.25em;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--fg-inverse);
+    font-family: "DM Sans", system-ui, sans-serif;
+    font-size: 0.58em;
+    font-weight: 500;
+    line-height: 1.15em;
+    text-align: center;
+    text-indent: 0;
+    vertical-align: super;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .note-ref::after {
+    content: attr(data-n);
+  }
+
+  .note-ref[aria-expanded="true"] {
+    background: var(--fg);
+  }
+
+  /* A note expanded inline under its paragraph (narrow screens). */
+  .inline-note {
+    margin: -0.25em 0 1em;
+    padding: 0.7em 0.9em;
+    border-left: 2px solid var(--accent);
+    border-radius: 0 0.5rem 0.5rem 0;
+    background: var(--surface);
+    font-family: "DM Sans", system-ui, sans-serif;
+    font-size: 0.8em;
+    line-height: 1.5;
+    break-inside: avoid;
+    user-select: none;
+  }
+
+  ::highlight(search) {
+    background-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}

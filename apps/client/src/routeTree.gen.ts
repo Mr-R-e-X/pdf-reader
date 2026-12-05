@@ -9,14 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
+import { Route as AppLibraryIndexRouteImport } from './routes/_app/library/index'
+import { Route as AppNotebookIndexRouteImport } from './routes/_app/notebook/index'
+import { Route as AppStatsIndexRouteImport } from './routes/_app/stats/index'
 import { Route as ReadDocumentIdIndexRouteImport } from './routes/read/$documentId/index'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -24,10 +27,30 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
 const LoginIndexRoute = LoginIndexRouteImport.update({
   id: '/login/',
   path: '/login/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppLibraryIndexRoute = AppLibraryIndexRouteImport.update({
+  id: '/library/',
+  path: '/library/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotebookIndexRoute = AppNotebookIndexRouteImport.update({
+  id: '/notebook/',
+  path: '/notebook/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStatsIndexRoute = AppStatsIndexRouteImport.update({
+  id: '/stats/',
+  path: '/stats/',
+  getParentRoute: () => AppRoute,
 } as any)
 const ReadDocumentIdIndexRoute = ReadDocumentIdIndexRouteImport.update({
   id: '/read/$documentId/',
@@ -36,34 +59,67 @@ const ReadDocumentIdIndexRoute = ReadDocumentIdIndexRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
   '/signup': typeof SignupRoute
   '/login/': typeof LoginIndexRoute
+  '/library/': typeof AppLibraryIndexRoute
+  '/notebook/': typeof AppNotebookIndexRoute
+  '/stats/': typeof AppStatsIndexRoute
   '/read/$documentId/': typeof ReadDocumentIdIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/signup': typeof SignupRoute
+  '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
+  '/library': typeof AppLibraryIndexRoute
+  '/notebook': typeof AppNotebookIndexRoute
+  '/stats': typeof AppStatsIndexRoute
   '/read/$documentId': typeof ReadDocumentIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/signup': typeof SignupRoute
+  '/_app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/_app/library/': typeof AppLibraryIndexRoute
+  '/_app/notebook/': typeof AppNotebookIndexRoute
+  '/_app/stats/': typeof AppStatsIndexRoute
   '/read/$documentId/': typeof ReadDocumentIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/signup' | '/login/' | '/read/$documentId/'
+  fullPaths:
+    | '/'
+    | '/signup'
+    | '/login/'
+    | '/library/'
+    | '/notebook/'
+    | '/stats/'
+    | '/read/$documentId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/signup' | '/login' | '/read/$documentId'
-  id: '__root__' | '/' | '/signup' | '/login/' | '/read/$documentId/'
+  to:
+    | '/signup'
+    | '/'
+    | '/login'
+    | '/library'
+    | '/notebook'
+    | '/stats'
+    | '/read/$documentId'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/signup'
+    | '/_app/'
+    | '/login/'
+    | '/_app/library/'
+    | '/_app/notebook/'
+    | '/_app/stats/'
+    | '/read/$documentId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   SignupRoute: typeof SignupRoute
   LoginIndexRoute: typeof LoginIndexRoute
   ReadDocumentIdIndexRoute: typeof ReadDocumentIdIndexRoute
@@ -71,11 +127,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -85,12 +141,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/': {
+      id: '/_app/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/login/': {
       id: '/login/'
       path: '/login'
       fullPath: '/login/'
       preLoaderRoute: typeof LoginIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/library/': {
+      id: '/_app/library/'
+      path: '/library'
+      fullPath: '/library/'
+      preLoaderRoute: typeof AppLibraryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notebook/': {
+      id: '/_app/notebook/'
+      path: '/notebook'
+      fullPath: '/notebook/'
+      preLoaderRoute: typeof AppNotebookIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stats/': {
+      id: '/_app/stats/'
+      path: '/stats'
+      fullPath: '/stats/'
+      preLoaderRoute: typeof AppStatsIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/read/$documentId/': {
       id: '/read/$documentId/'
@@ -102,8 +186,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRouteChildren {
+  AppIndexRoute: typeof AppIndexRoute
+  AppLibraryIndexRoute: typeof AppLibraryIndexRoute
+  AppNotebookIndexRoute: typeof AppNotebookIndexRoute
+  AppStatsIndexRoute: typeof AppStatsIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppIndexRoute: AppIndexRoute,
+  AppLibraryIndexRoute: AppLibraryIndexRoute,
+  AppNotebookIndexRoute: AppNotebookIndexRoute,
+  AppStatsIndexRoute: AppStatsIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   SignupRoute: SignupRoute,
   LoginIndexRoute: LoginIndexRoute,
   ReadDocumentIdIndexRoute: ReadDocumentIdIndexRoute,

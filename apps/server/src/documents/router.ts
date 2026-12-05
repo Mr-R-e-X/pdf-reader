@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, lte, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getRun } from "workflow/api";
@@ -17,7 +17,7 @@ import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { annotationsRouter } from "./annotations/router.ts";
 import { sessionsRouter } from "./sessions/router.ts";
 import { minutesFor, personalWordsPerMinute } from "./sessions/utils.ts";
-import { findOwnedDocument, libraryRows } from "./utils.ts";
+import { findOwnedDocument, libraryRows, wordCountSql } from "./utils.ts";
 
 const MIB = 1024 * 1024;
 const MAX_PDF_SIZE_MIB = 25;
@@ -158,8 +158,21 @@ export const documentsRouter = new Hono<AuthEnv>()
   .get(
     "/:id/content",
     zValidator("param", z.object({ id: z.uuid() })),
+    zValidator(
+      "query",
+      z
+        .object({
+          // A window of PDF pages (inclusive). Without it, the whole document.
+          fromPage: z.coerce.number().int().min(1).optional(),
+          toPage: z.coerce.number().int().min(1).optional(),
+        })
+        .refine((q) => !q.fromPage || !q.toPage || q.fromPage <= q.toPage, {
+          message: "fromPage must not be after toPage",
+        }),
+    ),
     async function getDocumentContent(c) {
       const { id } = c.req.valid("param");
+      const { fromPage, toPage } = c.req.valid("query");
       const doc = await findOwnedDocument(id, c.var.user.id);
       if (!doc) return c.json({ error: "Not found" }, 404);
 
@@ -183,7 +196,14 @@ export const documentsRouter = new Hono<AuthEnv>()
             eq(documentFigures.seq, documentBlocks.seq),
           ),
         )
-        .where(eq(documentBlocks.documentId, id))
+        .where(
+          and(
+            eq(documentBlocks.documentId, id),
+            // Blocks that touch the window (a paragraph may span two pages).
+            fromPage ? gte(documentBlocks.pageEnd, fromPage) : undefined,
+            toPage ? lte(documentBlocks.pageStart, toPage) : undefined,
+          ),
+        )
         .orderBy(asc(documentBlocks.seq));
 
       // Always revalidate: a deleted document must stop loading at once.
@@ -201,6 +221,102 @@ export const documentsRouter = new Hono<AuthEnv>()
               : null,
         })),
       });
+    },
+  )
+  .get(
+    "/:id/outline",
+    zValidator("param", z.object({ id: z.uuid() })),
+    async function getDocumentOutline(c) {
+      const { id } = c.req.valid("param");
+      const doc = await findOwnedDocument(id, c.var.user.id);
+      if (!doc) return c.json({ error: "Not found" }, 404);
+
+      // Every block's position and size, but text only for headings: enough
+      // for the outline, page numbers, progress and time estimates while the
+      // text itself loads a few pages at a time.
+      const blocks = await db
+        .select({
+          seq: documentBlocks.seq,
+          kind: documentBlocks.kind,
+          level: documentBlocks.level,
+          pageStart: documentBlocks.pageStart,
+          pageEnd: documentBlocks.pageEnd,
+          words: wordCountSql(documentBlocks.text),
+          chars: sql<number>`length(${documentBlocks.text})`.mapWith(Number),
+          heading: sql<
+            string | null
+          >`case when ${documentBlocks.kind} = 'heading' then ${documentBlocks.text} end`,
+        })
+        .from(documentBlocks)
+        .where(eq(documentBlocks.documentId, id))
+        .orderBy(asc(documentBlocks.seq));
+
+      c.header("Cache-Control", "private, no-cache");
+      return c.json({ id: doc.id, filename: doc.filename, pageCount: doc.pageCount, blocks });
+    },
+  )
+  .get(
+    "/:id/search",
+    zValidator("param", z.object({ id: z.uuid() })),
+    zValidator(
+      "query",
+      z.object({
+        q: z.string().trim().min(2).max(200),
+        limit: z.coerce.number().int().min(1).max(500).default(200),
+      }),
+    ),
+    async function searchDocument(c) {
+      const { id } = c.req.valid("param");
+      const { q, limit } = c.req.valid("query");
+      const doc = await findOwnedDocument(id, c.var.user.id);
+      if (!doc) return c.json({ error: "Not found" }, 404);
+
+      const pattern = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+      const rows = await db
+        .select({
+          seq: documentBlocks.seq,
+          text: documentBlocks.text,
+          pageStart: documentBlocks.pageStart,
+        })
+        .from(documentBlocks)
+        .where(
+          and(
+            eq(documentBlocks.documentId, id),
+            ne(documentBlocks.kind, "figure"),
+            ilike(documentBlocks.text, pattern),
+          ),
+        )
+        .orderBy(asc(documentBlocks.seq));
+
+      const needle = q.toLowerCase();
+      const results: Array<{
+        seq: number;
+        offset: number;
+        page: number;
+        before: string;
+        match: string;
+        after: string;
+      }> = [];
+      for (const row of rows) {
+        const haystack = row.text.toLowerCase();
+        for (
+          let at = haystack.indexOf(needle);
+          at !== -1;
+          at = haystack.indexOf(needle, at + needle.length)
+        ) {
+          results.push({
+            seq: row.seq,
+            offset: at,
+            page: row.pageStart,
+            before: row.text.slice(Math.max(0, at - 48), at),
+            match: row.text.slice(at, at + needle.length),
+            after: row.text.slice(at + needle.length, at + needle.length + 64),
+          });
+          if (results.length >= limit) break;
+        }
+        if (results.length >= limit) break;
+      }
+      return c.json({ results, truncated: results.length >= limit });
     },
   )
   .get(

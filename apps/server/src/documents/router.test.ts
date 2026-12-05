@@ -43,8 +43,9 @@ beforeAll(async () => {
       level: b.level ?? null,
       marks: b.seq === 1 ? [{ from: 4, to: 9, style: "bold" as const }] : null,
       documentId: docId,
-      pageStart: 1,
-      pageEnd: 1,
+      // Chapter and first paragraph on page 1, the rest on page 2.
+      pageStart: b.seq < 2 ? 1 : 2,
+      pageEnd: b.seq < 2 ? 1 : 2,
     })),
   );
   await db
@@ -98,6 +99,51 @@ describe("documents API", () => {
     expect(Buffer.from(await img.arrayBuffer()).equals(PNG)).toBe(true);
     expect((await api(`/${docId}/figures/3`, bob)).status).toBe(404);
     expect((await api(`/${docId}/figures/1`, alice)).status).toBe(404);
+  });
+
+  test("content by page window; outline; search", async () => {
+    type Content = { blocks: Array<{ seq: number }> };
+    const window = async (q: string) =>
+      ((await (await api(`/${docId}/content?${q}`, alice)).json()) as Content).blocks.map(
+        (b) => b.seq,
+      );
+    expect(await window("fromPage=1&toPage=1")).toEqual([0, 1]);
+    expect(await window("fromPage=2&toPage=6")).toEqual([2, 3]);
+    expect(await window("fromPage=1&toPage=5")).toEqual([0, 1, 2, 3]);
+    expect((await api(`/${docId}/content?fromPage=3&toPage=1`, alice)).status).toBe(400);
+
+    const outline = (await (await api(`/${docId}/outline`, alice)).json()) as {
+      pageCount: number;
+      blocks: Array<{
+        seq: number;
+        pageStart: number;
+        words: number;
+        chars: number;
+        heading: string | null;
+      }>;
+    };
+    expect(outline.pageCount).toBe(2);
+    expect(outline.blocks.map((b) => [b.seq, b.pageStart, b.words, b.heading])).toEqual([
+      [0, 1, 2, "Chapter One"],
+      [1, 1, 9, null],
+      [2, 2, 3, null],
+      [3, 2, 0, null],
+    ]);
+    expect(outline.blocks[1]!.chars).toBe(BLOCKS[1]!.text.length);
+    expect((await api(`/${docId}/outline`, bob)).status).toBe(404);
+
+    const search = async (q: string, as = alice) =>
+      api(`/${docId}/search?q=${encodeURIComponent(q)}`, as);
+    const hits = (await (await search("PARAGRAPH")).json()) as {
+      results: Array<{ seq: number; offset: number; page: number; match: string }>;
+    };
+    expect(hits.results).toEqual([
+      expect.objectContaining({ seq: 2, offset: 7, page: 2, match: "paragraph" }),
+    ]);
+    // LIKE wildcards are matched literally.
+    expect(((await (await search("%_")).json()) as { results: unknown[] }).results).toEqual([]);
+    expect((await search("a")).status).toBe(400);
+    expect((await search("fox", bob)).status).toBe(404);
   });
 
   test("cover color: owner sets and clears it, validated, listed", async () => {

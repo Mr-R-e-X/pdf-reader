@@ -9,6 +9,13 @@ const HIDE_AFTER_MS = 3000;
  */
 export function useIdleChrome(pinned: boolean) {
   const [visible, setVisible] = useState(true);
+  // Unpinning (a panel closed) brings the chrome back, so it fades out
+  // normally instead of vanishing with the panel. Adjusted while rendering.
+  const [wasPinned, setWasPinned] = useState(pinned);
+  if (pinned !== wasPinned) {
+    setWasPinned(pinned);
+    if (!pinned) setVisible(true);
+  }
   const hovering = useRef(false);
   const timer = useRef(0);
 
@@ -58,10 +65,8 @@ export function useIdleChrome(pinned: boolean) {
 
   useEffect(
     function keepChromeWhilePinned() {
-      if (pinned) {
-        window.clearTimeout(timer.current);
-        setVisible(true);
-      } else scheduleHide();
+      if (pinned) window.clearTimeout(timer.current);
+      else scheduleHide();
     },
     [pinned, scheduleHide],
   );

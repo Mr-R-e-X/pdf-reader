@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -90,10 +90,8 @@ export default function Reader({ documentId, outline, annotations, initialPositi
     (start ? meta[start.seq]?.pageStart : undefined) ?? 1,
   );
   const blocks = paged.blocks;
-  const [pendingJump, setPendingJump] = useState<{
-    position: TextPosition;
-    flashLength?: number;
-  } | null>(null);
+  /** A jump waiting for its text to load (see `finishPendingJump`). */
+  const pendingJump = useRef<{ position: TextPosition; flashLength?: number } | null>(null);
   const title = documentTitle(outline);
   const mutations = useReaderAnnotations(documentId);
 
@@ -121,26 +119,24 @@ export default function Reader({ documentId, outline, annotations, initialPositi
     [settings.theme],
   );
 
+  // Saved when the position settles (not when other parts of `location` change).
+  const positionSeq = location?.position.seq;
+  const positionOffset = location?.position.offset;
   useEffect(
     function saveReadingPositionAfterAPause() {
-      if (!location) return;
-      const { seq, offset } = location.position;
+      if (positionSeq === undefined || positionOffset === undefined) return;
       const timer = window.setTimeout(() => {
-        void saveProgress(documentId, { seq, offset }).catch(() => {
+        void saveProgress(documentId, { seq: positionSeq, offset: positionOffset }).catch(() => {
           // Progress is best-effort; the next page turn retries.
         });
       }, PROGRESS_SAVE_DELAY);
       return () => clearTimeout(timer);
     },
-    [documentId, location?.position.seq, location?.position.offset],
+    [documentId, positionSeq, positionOffset],
   );
 
-  useEffect(
-    function trackFurthestPoint() {
-      if (location) setFurthestSeq((f) => Math.max(f, location.position.seq));
-    },
-    [location],
-  );
+  // The furthest point reached only grows; caught up while rendering.
+  if (positionSeq !== undefined && positionSeq > furthestSeq) setFurthestSeq(positionSeq);
 
   const onHighlightClick = useCallback((id: string, rect: DOMRect) => {
     setSelection(null);
@@ -187,27 +183,33 @@ export default function Reader({ documentId, outline, annotations, initialPositi
       if (flashLength) flashRange(position, flashLength);
       return;
     }
-    setPendingJump({ position, flashLength });
+    pendingJump.current = { position, flashLength };
     void paged.ensurePage(meta[position.seq]?.pageStart ?? 1);
   }
 
+  // Once newly loaded text has rendered (the engine's layout effect runs
+  // first), finish the jump that was waiting for it.
+  const finishPendingJump = useEffectEvent((loaded: typeof blocks) => {
+    const pending = pendingJump.current;
+    if (!pending || !loaded.some((b) => b.seq === pending.position.seq)) return;
+    pendingJump.current = null;
+    jumpedRef.current = true;
+    readerRef.current?.goTo(pending.position);
+    if (pending.flashLength) flashRange(pending.position, pending.flashLength);
+  });
   useEffect(
-    function finishPendingJump() {
-      if (!pendingJump || !blocks.some((b) => b.seq === pendingJump.position.seq)) return;
-      // The engine has laid out the new text (its layout effect runs first).
-      jumpedRef.current = true;
-      readerRef.current?.goTo(pendingJump.position);
-      if (pendingJump.flashLength) flashRange(pendingJump.position, pendingJump.flashLength);
-      setPendingJump(null);
+    function finishPendingJumpWhenTextLoads() {
+      finishPendingJump(blocks);
     },
-    [blocks, pendingJump],
+    [blocks],
   );
 
+  const { onReadingPage } = paged;
   useEffect(
     function prefetchNearbyPages() {
-      if (page) paged.onReadingPage(page);
+      if (page) onReadingPage(page);
     },
-    [page, paged.onReadingPage],
+    [page, onReadingPage],
   );
 
   function flashSearchResult(position: TextPosition, length: number) {
@@ -422,9 +424,8 @@ export default function Reader({ documentId, outline, annotations, initialPositi
     },
   ];
 
-  // Latest commands for the key listener without re-subscribing every render.
-  const commandsRef = useRef(commands);
-  commandsRef.current = commands;
+  // The latest commands, for the key listener, without re-subscribing every render.
+  const currentCommands = useEffectEvent(() => commands);
   const [flashId, setFlashId] = useState<string | null>(null);
 
   const shortcutsEnabled = !searchOpen && !displayOpen && !zoomed && !active;
@@ -434,7 +435,7 @@ export default function Reader({ documentId, outline, annotations, initialPositi
       let flashTimer = 0;
       const onKey = (e: KeyboardEvent) => {
         if (isTyping(e.target)) return;
-        const list = commandsRef.current;
+        const list = currentCommands();
         // Light up the row even for page turns the engine already handled.
         const flash = commandToFlash(list, e);
         if (flash) {

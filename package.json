@@ -10,7 +10,7 @@
     "dev": "vp run -r --parallel dev",
     "check": "vp check",
     "test": "vp run -r test",
-     "db:generate": "bun run --filter @pdf-reader/server db:generate",
+    "db:generate": "bun run --filter @pdf-reader/server db:generate",
     "db:migrate": "bun run --filter @pdf-reader/server db:migrate",
     "workflow:setup": "vp -C apps/server run workflow:setup"
   },

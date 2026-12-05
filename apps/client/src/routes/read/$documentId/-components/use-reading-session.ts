@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { putReadingSession, type BlockMeta, type SessionTotals } from "@/lib/api";
 import type { ReaderLocation } from "./reader-view";
 
@@ -46,7 +46,8 @@ export function useReadingSession({
   jumpedRef,
 }: UseReadingSessionOptions) {
   const session = useRef<Session | null>(null);
-  const lastInput = useRef(Date.now());
+  // Time of the last input; set on mount (reading the clock while rendering isn't pure).
+  const lastInput = useRef(0);
   const lastSeq = useRef<number | null>(null);
   const wordsBySeq = useRef<number[]>([]);
 
@@ -75,27 +76,35 @@ export function useReadingSession({
     return fresh;
   }
 
-  // Track progress through the text.
+  // Track progress through the text. Runs when the reading position moves
+  // (not when other parts of `location` or `blocks` change identity); the
+  // event reads the latest values.
+  const recordLocation = useEffectEvent(() => {
+    if (!location) return;
+    const seq = location.position.seq;
+    const s = current(seq);
+    lastInput.current = Date.now();
+    for (let k = seq; k <= location.endSeq; k++) {
+      const page = blocks[k]?.pageStart;
+      if (page != null) s.pages.add(page);
+    }
+    const previous = lastSeq.current;
+    if (previous != null && seq > previous && !jumpedRef.current) {
+      const words = wordsBySeq.current;
+      for (let k = previous; k < seq; k++) s.wordsRead += words[k] ?? 0;
+    }
+    jumpedRef.current = false;
+    lastSeq.current = seq;
+    s.endSeq = Math.max(s.endSeq, location.endSeq);
+  });
+  const seq = location?.position.seq;
+  const offset = location?.position.offset;
+  const endSeq = location?.endSeq;
   useEffect(
-    function recordLocation() {
-      if (!location) return;
-      const seq = location.position.seq;
-      const s = current(seq);
-      lastInput.current = Date.now();
-      for (let k = seq; k <= location.endSeq; k++) {
-        const page = blocks[k]?.pageStart;
-        if (page != null) s.pages.add(page);
-      }
-      const previous = lastSeq.current;
-      if (previous != null && seq > previous && !jumpedRef.current) {
-        const words = wordsBySeq.current;
-        for (let k = previous; k < seq; k++) s.wordsRead += words[k] ?? 0;
-      }
-      jumpedRef.current = false;
-      lastSeq.current = seq;
-      s.endSeq = Math.max(s.endSeq, location.endSeq);
+    function recordLocationWhenItMoves() {
+      if (seq !== undefined) recordLocation();
     },
-    [location?.position.seq, location?.position.offset, location?.endSeq],
+    [seq, offset, endSeq],
   );
 
   useEffect(
@@ -124,6 +133,7 @@ export function useReadingSession({
       const markInput = () => {
         lastInput.current = Date.now();
       };
+      markInput();
       const events = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
       for (const name of events)
         window.addEventListener(name, markInput, { passive: true, capture: true });

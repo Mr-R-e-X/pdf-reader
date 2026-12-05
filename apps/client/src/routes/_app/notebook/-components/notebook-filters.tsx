@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import {
   Select,
   SelectContent,
@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/api";
+import { useSearchDraft } from "@/hooks/use-search-draft";
 import { cn } from "@/lib/utils";
 import type { NotebookSearch } from "../index";
 
@@ -35,23 +36,8 @@ export default function NotebookFilters({
   shown,
   onChange,
 }: NotebookFiltersProps) {
-  const [draft, setDraft] = useState(search.q ?? "");
-
-  useEffect(
-    function syncDraftFromUrl() {
-      setDraft(search.q ?? "");
-    },
-    [search.q],
-  );
-
-  useEffect(
-    function commitSearchAfterPause() {
-      if (draft === (search.q ?? "")) return;
-      const timer = window.setTimeout(() => onChange({ q: draft || undefined }), 250);
-      return () => window.clearTimeout(timer);
-    },
-    [draft, search.q, onChange],
-  );
+  const commitQuery = useCallback((q: string) => onChange({ q: q || undefined }), [onChange]);
+  const [draft, setDraft] = useSearchDraft(search.q ?? "", commitQuery);
 
   return (
     <div className="mb-10 flex flex-col gap-4">

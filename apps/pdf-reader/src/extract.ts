@@ -168,8 +168,7 @@ export async function openPdf(data: Uint8Array | ArrayBuffer): Promise<PdfjsDocu
   // DataCloneError.
   // `new Uint8Array(view)` copies into a plain Uint8Array: pdf.js refuses
   // Node Buffers, and Buffer#slice would keep it a Buffer.
-  const bytes =
-    data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data.slice(0));
+  const bytes = data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data.slice(0));
 
   const loadingTask = pdfjs.getDocument({
     data: bytes,

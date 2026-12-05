@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useSearchDraft } from "@/hooks/use-search-draft";
 
 type LibrarySearchProps = {
   value: string;
@@ -15,23 +15,7 @@ export default function LibrarySearch({
   highlights,
   onChange,
 }: LibrarySearchProps) {
-  const [draft, setDraft] = useState(value);
-
-  useEffect(
-    function syncDraftFromUrl() {
-      setDraft(value);
-    },
-    [value],
-  );
-
-  useEffect(
-    function commitSearchAfterPause() {
-      if (draft === value) return;
-      const timer = window.setTimeout(() => onChange(draft), 250);
-      return () => window.clearTimeout(timer);
-    },
-    [draft, value, onChange],
-  );
+  const [draft, setDraft] = useSearchDraft(value, onChange);
 
   const docs = `${documents} document${documents === 1 ? "" : "s"}`;
   const placeholder =

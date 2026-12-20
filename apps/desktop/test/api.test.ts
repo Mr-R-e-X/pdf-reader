@@ -207,3 +207,89 @@ describe("local API", () => {
     expect(status).toEqual({ status: "failed", error: UNREADABLE_PDF });
   });
 });
+
+describe("folders", () => {
+  let fdb: Db;
+  let fapp: ReturnType<typeof createLocalApi>;
+  const send = (path: string, init?: RequestInit) => fapp.request(`http://app${path}`, init);
+
+  beforeAll(() => {
+    fdb = openDatabase(":memory:");
+    fapp = createLocalApi({ db: fdb, pdfDir, enqueue: () => {} });
+  });
+
+  async function add(name: string, folderId?: string) {
+    const body = new FormData();
+    body.append("file", new File([readFileSync(FIXTURE)], name, { type: "application/pdf" }));
+    if (folderId) body.append("folderId", folderId);
+    const res = await send("/api/documents", { method: "POST", body });
+    expect(res.status).toBe(202);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  test("create, list, rename; names are unique ignoring case", async () => {
+    const created = await send("/api/folders", json("POST", { name: "  Papers " }));
+    expect(created.status).toBe(201);
+    const papers = (await created.json()) as any;
+    expect(papers).toMatchObject({ name: "Papers", documentCount: 0 });
+
+    const dup = await send("/api/folders", json("POST", { name: "papers" }));
+    expect(dup.status).toBe(409);
+    expect(((await dup.json()) as any).error).toBe("There's already a folder called “Papers”.");
+    expect((await send("/api/folders", json("POST", { name: "   " }))).status).toBe(400);
+
+    await send("/api/folders", json("POST", { name: "Books" }));
+    const renamed = await send(`/api/folders/${papers.id}`, json("PATCH", { name: "Research" }));
+    expect(((await renamed.json()) as any).name).toBe("Research");
+    // Renaming to its own name in another case is fine.
+    expect(
+      (await send(`/api/folders/${papers.id}`, json("PATCH", { name: "research" }))).status,
+    ).toBe(200);
+
+    const list = (await (await send("/api/folders")).json()) as any;
+    expect(list.folders.map((f: any) => f.name)).toEqual(["Books", "research"]);
+  });
+
+  test("upload into a folder, move, and delete the folder (PDFs stay)", async () => {
+    const { folders } = (await (await send("/api/folders")).json()) as any;
+    const [books, research] = folders;
+    const a = await add("a.pdf", books.id);
+    const b = await add("b.pdf");
+    const unknownFolder = new FormData();
+    unknownFolder.append(
+      "file",
+      new File([readFileSync(FIXTURE)], "c.pdf", { type: "application/pdf" }),
+    );
+    unknownFolder.append("folderId", crypto.randomUUID());
+    expect((await send("/api/documents", { method: "POST", body: unknownFolder })).status).toBe(
+      404,
+    );
+
+    const items = async () =>
+      Object.fromEntries(
+        ((await (await send("/api/documents")).json()) as any).items.map((i: any) => [
+          i.filename,
+          i.folderId,
+        ]),
+      );
+    expect(await items()).toEqual({ "a.pdf": books.id, "b.pdf": null });
+
+    const moved = await send(`/api/documents/${b}/folder`, json("PUT", { folderId: research.id }));
+    expect(moved.status).toBe(200);
+    expect(await items()).toEqual({ "a.pdf": books.id, "b.pdf": research.id });
+    const counts = (await (await send("/api/folders")).json()) as any;
+    expect(counts.folders.map((f: any) => f.documentCount)).toEqual([1, 1]);
+
+    expect((await send(`/api/folders/${books.id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await items()).toEqual({ "a.pdf": null, "b.pdf": research.id });
+    expect(fdb.prepare("SELECT entity FROM tombstones WHERE id = ?").get(books.id)).toEqual({
+      entity: "folder",
+    });
+    expect(
+      (await send(`/api/documents/${a}/folder`, json("PUT", { folderId: books.id }))).status,
+    ).toBe(404);
+    expect((await send(`/api/documents/${a}/folder`, json("PUT", { folderId: null }))).status).toBe(
+      200,
+    );
+  });
+});

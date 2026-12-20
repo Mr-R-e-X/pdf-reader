@@ -11,7 +11,9 @@ import {
   type LibraryFilter,
   type LibrarySort,
 } from "@/lib/library";
-import { libraryQuery } from "@/queries/document";
+import { IS_DESKTOP } from "@/lib/platform";
+import { foldersQuery, libraryQuery } from "@/queries/document";
+import LibraryFolders from "./-components/library-folders";
 import LibraryGrid from "./-components/library-grid";
 import LibraryRows from "./-components/library-rows";
 import LibrarySearch from "./-components/library-search";
@@ -24,6 +26,8 @@ type LibrarySearchParams = {
   filter?: LibraryFilter;
   sort?: LibrarySort;
   view?: "grid" | "list";
+  /** Open folder's id (desktop app). */
+  folder?: string;
 };
 
 const FILTERS: LibraryFilter[] = ["all", "reading", "finished", "unread"];
@@ -39,10 +43,16 @@ export const Route = createFileRoute("/_app/library/")({
       ? { sort: search.sort as LibrarySort }
       : {}),
     ...(search.view === "list" ? { view: "list" as const } : {}),
+    ...(IS_DESKTOP && typeof search.folder === "string" && search.folder
+      ? { folder: search.folder }
+      : {}),
   }),
   head: () => ({ meta: [{ title: "Library · Margin" }] }),
   loader: ({ context }) =>
-    context.queryClient.ensureQueryData(libraryQuery()).catch(() => undefined),
+    Promise.all([
+      context.queryClient.ensureQueryData(libraryQuery()),
+      IS_DESKTOP ? context.queryClient.ensureQueryData(foldersQuery()) : null,
+    ]).catch(() => undefined),
   component: Library,
 });
 
@@ -56,6 +66,7 @@ function Library() {
   };
   const navigate = Route.useNavigate();
   const library = useQuery(libraryQuery());
+  const folders = useQuery(foldersQuery()).data ?? [];
 
   function update(patch: LibrarySearchParams) {
     void navigate({
@@ -66,6 +77,7 @@ function Library() {
         if (next.sort === "recent") delete next.sort;
         if (next.view === "grid") delete next.view;
         if (!next.q) delete next.q;
+        if (!next.folder) delete next.folder;
         return next;
       },
       replace: true,
@@ -95,10 +107,13 @@ function Library() {
   }
 
   const items = library.data.items;
+  // A folder that no longer exists (deleted, stale link) shows the whole library.
+  const folder = folders.find((f) => f.id === raw.folder);
+  const inFolder = folder ? items.filter((item) => item.folderId === folder.id) : items;
   const query = search.q?.trim().toLowerCase() ?? "";
   const highlightTotal = items.reduce((sum, item) => sum + (item.highlightCount ?? 0), 0);
   const visible = sortItems(
-    items.filter(
+    inFolder.filter(
       (item) =>
         matchesFilter(item, search.filter) &&
         (!query || documentTitle(item).toLowerCase().includes(query)),
@@ -106,7 +121,8 @@ function Library() {
     search.sort,
   );
   const shelf = inProgress(items).slice(0, 3);
-  const showShelf = shelf.length > 0 && !query && search.filter === "all";
+  const showShelf = shelf.length > 0 && !query && search.filter === "all" && !folder;
+  const showAddTile = !query && search.filter === "all";
 
   return (
     <PageContent>
@@ -124,6 +140,15 @@ function Library() {
 
       {showShelf ? <NightstandShelf items={shelf} total={inProgress(items).length} /> : null}
 
+      {IS_DESKTOP ? (
+        <LibraryFolders
+          folders={folders}
+          items={items}
+          active={folder?.id}
+          onSelect={(id) => update({ folder: id })}
+        />
+      ) : null}
+
       <LibraryToolbar
         filter={search.filter}
         sort={search.sort}
@@ -132,13 +157,25 @@ function Library() {
       />
 
       {search.view === "grid" ? (
-        <LibraryGrid items={visible} showAddTile={!query && search.filter === "all"} />
+        <LibraryGrid items={visible} showAddTile={showAddTile} folderId={folder?.id} />
       ) : (
-        <LibraryRows items={visible} />
+        <LibraryRows
+          items={visible}
+          emptyText={
+            folder
+              ? `Nothing in ${folder.name} yet.`
+              : "Your library is empty. Add a PDF to start reading."
+          }
+        />
       )}
 
       {visible.length === 0 && (query || search.filter !== "all") ? (
         <p className="mt-10 text-fg-muted">Nothing matches. Try another filter or search.</p>
+      ) : null}
+      {visible.length === 0 && folder && showAddTile && search.view === "grid" ? (
+        <p className="mt-6 text-sm text-fg-muted">
+          Add PDFs here, or drag covers from All PDFs onto this folder.
+        </p>
       ) : null}
     </PageContent>
   );

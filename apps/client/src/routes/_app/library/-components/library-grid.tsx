@@ -6,22 +6,25 @@ import { thumbnailUrl, type LibraryItem } from "@/lib/api";
 import { documentTitle, readingState } from "@/lib/library";
 import AddPdfTile from "./add-pdf-tile";
 import DocumentActions from "./document-actions";
+import { documentDragProps } from "./library-folders";
 
 type LibraryGridProps = {
   items: LibraryItem[];
   showAddTile: boolean;
+  /** New PDFs go into this folder (the one open). */
+  folderId?: string;
 };
 
-export default function LibraryGrid({ items, showAddTile }: LibraryGridProps) {
+export default function LibraryGrid({ items, showAddTile, folderId }: LibraryGridProps) {
   return (
     <ul className="grid grid-cols-2 gap-x-[18px] gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-x-7 sm:gap-y-10">
       {showAddTile ? (
         <li>
-          <AddPdfTile />
+          <AddPdfTile folderId={folderId} />
         </li>
       ) : null}
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} {...documentDragProps(item.id)}>
           <LibraryTile item={item} />
         </li>
       ))}

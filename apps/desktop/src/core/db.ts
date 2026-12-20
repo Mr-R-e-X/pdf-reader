@@ -135,6 +135,18 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // Library folders: each PDF in at most one, flat (no nesting).
+  `
+  CREATE TABLE folders (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  -- On the upload, so a PDF can be filed while it's still being read.
+  ALTER TABLE document_uploads ADD COLUMN folder_id TEXT REFERENCES folders (id) ON DELETE SET NULL;
+  CREATE INDEX document_uploads_folder_idx ON document_uploads (folder_id);
+  `,
 ];
 
 /** Open (creating if needed) and migrate the library at `path` (":memory:" for tests). */

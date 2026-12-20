@@ -320,6 +320,7 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
           finished: row.finished,
           hasThumbnail: row.hasThumbnail,
           coverColor: row.coverColor,
+          folderId: row.folderId,
         })),
       });
     })
@@ -327,6 +328,11 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
       const body = await c.req.parseBody();
       const file = body["file"];
       if (!(file instanceof File)) return c.json({ error: "Expected multipart field `file`" }, 400);
+      // Optional: file it straight into a folder (e.g. added while that folder is open).
+      const folderId =
+        typeof body["folderId"] === "string" && body["folderId"] ? body["folderId"] : null;
+      if (folderId && !folderExists(db, folderId))
+        return c.json({ error: "Folder not found" }, 404);
 
       const pdf = new Uint8Array(await file.arrayBuffer());
       if (!isPdfUpload(file.name, file.type, pdf)) {
@@ -340,12 +346,13 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
       const now = nowIso();
       run(
         db,
-        `INSERT INTO document_uploads (id, filename, size_bytes, content_hash, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO document_uploads (id, filename, size_bytes, content_hash, folder_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         uploadId,
         file.name,
         pdf.byteLength,
         createHash("sha256").update(pdf).digest("hex"),
+        folderId,
         now,
         now,
       );
@@ -522,6 +529,28 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
         return c.json({ id: docId, coverColor });
       },
     )
+    .put(
+      "/:id/folder",
+      docParam,
+      zValidator("json", z.object({ folderId: id.nullable() })),
+      (c) => {
+        // Works for PDFs still being read too: the folder lives on the upload.
+        const { id: docId } = c.req.valid("param");
+        const { folderId } = c.req.valid("json");
+        if (folderId && !folderExists(db, folderId)) {
+          return c.json({ error: "Folder not found" }, 404);
+        }
+        const result = run(
+          db,
+          "UPDATE document_uploads SET folder_id = ?, updated_at = ? WHERE id = ?",
+          folderId,
+          nowIso(),
+          docId,
+        );
+        if (!result.changes) return c.json({ error: "Not found" }, 404);
+        return c.json({ id: docId, folderId });
+      },
+    )
     .delete("/:id", docParam, async (c) => {
       const { id: docId } = c.req.valid("param");
       // Removing the upload removes the document; blocks, figures, bookmarks,
@@ -599,6 +628,79 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
 
   // The one local reader: a member with no limits (the web's invite-only
   // gate applies to cloud save, not to this computer).
+  const folderName = z
+    .string()
+    .trim()
+    .min(1, "Give the folder a name.")
+    .max(80, "Folder names can be up to 80 characters.");
+  const folders = new Hono()
+    .get("/", (c) =>
+      c.json({
+        folders: all<FolderRow>(
+          db,
+          `SELECT f.id, f.name, f.created_at AS createdAt, f.updated_at AS updatedAt,
+             (SELECT count(*) FROM document_uploads u WHERE u.folder_id = f.id) AS documentCount
+           FROM folders f ORDER BY f.name COLLATE NOCASE`,
+        ),
+      }),
+    )
+    .post("/", zValidator("json", z.object({ name: folderName }), validationError), (c) => {
+      const { name } = c.req.valid("json");
+      const existing = folderNamed(db, name);
+      if (existing) return c.json({ error: duplicateName(existing) }, 409);
+      const now = nowIso();
+      const folder = get<FolderRow>(
+        db,
+        `INSERT INTO folders (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)
+         RETURNING id, name, created_at AS createdAt, updated_at AS updatedAt, 0 AS documentCount`,
+        randomUUID(),
+        name,
+        now,
+        now,
+      );
+      return c.json(folder, 201);
+    })
+    .patch(
+      "/:folderId",
+      zValidator("param", z.object({ folderId: id })),
+      zValidator("json", z.object({ name: folderName }), validationError),
+      (c) => {
+        const { folderId } = c.req.valid("param");
+        const { name } = c.req.valid("json");
+        const other = folderNamed(db, name);
+        if (other && other.id !== folderId) return c.json({ error: duplicateName(other) }, 409);
+        const folder = get<FolderRow>(
+          db,
+          `UPDATE folders SET name = ?, updated_at = ? WHERE id = ?
+           RETURNING id, name, created_at AS createdAt, updated_at AS updatedAt,
+             (SELECT count(*) FROM document_uploads u WHERE u.folder_id = folders.id) AS documentCount`,
+          name,
+          nowIso(),
+          folderId,
+        );
+        if (!folder) return c.json({ error: "Folder not found" }, 404);
+        return c.json(folder);
+      },
+    )
+    .delete("/:folderId", zValidator("param", z.object({ folderId: id })), (c) => {
+      // The PDFs stay in the library, just no longer in this folder.
+      const { folderId } = c.req.valid("param");
+      const deleted = transaction(db, () => {
+        const now = nowIso();
+        run(
+          db,
+          "UPDATE document_uploads SET folder_id = NULL, updated_at = ? WHERE folder_id = ?",
+          now,
+          folderId,
+        );
+        const result = run(db, "DELETE FROM folders WHERE id = ?", folderId);
+        if (result.changes) recordDeletion(db, "folder", folderId);
+        return result.changes;
+      });
+      if (!deleted) return c.json({ error: "Folder not found" }, 404);
+      return c.body(null, 204);
+    });
+
   const access = new Hono().get("/me", (c) =>
     c.json({
       user: { id: "local", name: "", email: "" },
@@ -614,6 +716,7 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
     .route("/api/documents", documents)
     .route("/api/stats", stats)
     .route("/api/highlights", highlights)
+    .route("/api/folders", folders)
     .route("/api/access", access)
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
@@ -647,6 +750,37 @@ const HIGHLIGHT_SELECT = `SELECT ${HIGHLIGHT_COLUMNS} FROM highlights`;
 
 function documentExists(db: Db, id: string) {
   return Boolean(get(db, "SELECT 1 FROM documents WHERE id = ?", id));
+}
+
+type FolderRow = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  documentCount: number;
+};
+
+function folderExists(db: Db, id: string) {
+  return Boolean(get(db, "SELECT 1 FROM folders WHERE id = ?", id));
+}
+
+/** The folder with this name (names are unique, ignoring case), if any. */
+function folderNamed(db: Db, name: string) {
+  return get<{ id: string; name: string }>(db, "SELECT id, name FROM folders WHERE name = ?", name);
+}
+
+function duplicateName(existing: { name: string }) {
+  return `There's already a folder called “${existing.name}”.`;
+}
+
+/** Validation failures as `{ error }` with the first message, for showing as-is. */
+function validationError(
+  result: { success: boolean; error?: { issues: Array<{ message: string }> } },
+  c: { json: (body: unknown, status: 400) => Response },
+) {
+  if (!result.success) {
+    return c.json({ error: result.error?.issues[0]?.message ?? "Invalid request" }, 400);
+  }
 }
 
 function findDocument(db: Db, id: string) {

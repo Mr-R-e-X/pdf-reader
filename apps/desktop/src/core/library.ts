@@ -14,6 +14,7 @@ type RawLibraryRow = {
   error: string | null;
   pageCount: number | null;
   coverColor: string | null;
+  folderId: string | null;
   progressSeq: number | null;
   progressOffset: number | null;
   progressUpdatedAt: string | null;
@@ -45,7 +46,7 @@ export function libraryRows(db: Db) {
   const rows = all<RawLibraryRow>(
     db,
     `SELECT
-       u.id, u.filename, u.created_at AS createdAt, u.error,
+       u.id, u.filename, u.created_at AS createdAt, u.error, u.folder_id AS folderId,
        d.page_count AS pageCount, d.cover_color AS coverColor,
        p.seq AS progressSeq, p."offset" AS progressOffset, p.updated_at AS progressUpdatedAt,
        (SELECT count(*) FROM document_blocks b WHERE b.document_id = d.id) AS blockCount,
@@ -82,6 +83,7 @@ export function libraryRows(db: Db) {
       error: row.error,
       pageCount: row.pageCount,
       coverColor: row.coverColor,
+      folderId: row.folderId,
       blockCount: row.blockCount,
       wordCount: row.wordCount,
       page: row.page,

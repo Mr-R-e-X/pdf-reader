@@ -12,11 +12,16 @@
     "test": "vp run -r test",
     "db:generate": "bun run --filter @pdf-reader/server db:generate",
     "db:migrate": "bun run --filter @pdf-reader/server db:migrate",
-    "workflow:setup": "vp -C apps/server run workflow:setup"
+    "workflow:setup": "vp -C apps/server run workflow:setup",
+    "desktop:dev": "bun run --cwd apps/desktop electron:dev",
+    "desktop:build": "bun run --cwd apps/desktop package"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
     "vite-plus": "1.9.0"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": [
+    "electron"
+  ]
 }

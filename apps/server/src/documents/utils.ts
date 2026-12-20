@@ -12,7 +12,10 @@ import {
   readingProgress,
   readingSessions,
 } from "#db/schema";
+import { documentTitle, readingState } from "@pdf-reader/shared";
 import type { AuthEnv } from "../auth/middleware.ts";
+
+export { documentTitle, isPdfUpload } from "@pdf-reader/shared";
 
 /** The document if it exists and belongs to the user, else undefined. */
 export async function findOwnedDocument(documentId: string, userId: string) {
@@ -40,30 +43,6 @@ export const requireOwnedDocument: MiddlewareHandler<AuthEnv> = async function r
 export function wordCountSql(text: AnyPgColumn | SQL): SQL<number> {
   return sql<number>`coalesce(array_length(regexp_split_to_array(nullif(btrim(${text}), ''), '\\s+'), 1), 0)`;
 }
-
-/**
- * Only real PDFs: a ".pdf" name, a PDF content type when the browser sent
- * one, and the "%PDF-" signature (allowed anywhere in the first 1 KB, as
- * readers accept junk before it).
- */
-export function isPdfUpload(name: string, type: string, bytes: Uint8Array): boolean {
-  if (!/\.pdf$/i.test(name)) return false;
-  if (type && type !== "application/pdf") return false;
-  return Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-");
-}
-
-/** A readable title from an upload's filename: `deep_work-notes.pdf` → `deep work notes`. */
-export function documentTitle(filename: string): string {
-  const title = filename
-    .replace(/\.pdf$/i, "")
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return title || filename;
-}
-
-/** Share of the words a document still has left at which it counts as finished. */
-const FINISHED_WORDS_LEFT = 0.02;
 
 /**
  * Every upload of the user, newest first, with its parsed document (if done),
@@ -124,15 +103,14 @@ export async function libraryRows(userId: string) {
     .orderBy(desc(documentUploads.createdAt));
 
   return rows.map(({ wordsBefore, currentBlock, progressOffset, ...row }) => {
-    const started = row.progressSeq !== null;
-    // Words read so far: whole blocks before the position, plus the share of
-    // the current block up to the character offset.
-    const currentWords = currentBlock ? countWords(currentBlock) : 0;
-    const share = currentBlock ? Math.min(1, (progressOffset ?? 0) / currentBlock.length) : 0;
-    const wordsRead = started ? wordsBefore + Math.round(currentWords * share) : 0;
-    const wordsLeft = Math.max(0, row.wordCount - wordsRead);
-    const progress =
-      started && row.blockCount ? Math.min(1, (row.progressSeq! + 1) / row.blockCount) : 0;
+    const state = readingState({
+      blockCount: row.blockCount,
+      wordCount: row.wordCount,
+      wordsBefore,
+      currentBlock,
+      position:
+        row.progressSeq !== null ? { seq: row.progressSeq, offset: progressOffset ?? 0 } : null,
+    });
     return {
       ...row,
       title: documentTitle(row.filename),
@@ -142,12 +120,7 @@ export async function libraryRows(userId: string) {
           : row.error
             ? ("failed" as const)
             : ("processing" as const),
-      progress,
-      wordsLeft,
-      finished:
-        started &&
-        row.blockCount > 0 &&
-        (progress === 1 || wordsLeft <= Math.floor(row.wordCount * FINISHED_WORDS_LEFT)),
+      ...state,
       section:
         row.sectionSeq !== null && row.sectionTitle !== null
           ? { seq: row.sectionSeq, text: row.sectionTitle, level: row.sectionLevel }
@@ -164,11 +137,6 @@ function sectionField<T>(column: AnyPgColumn) {
       and ${documentBlocks.kind} = 'heading'
       and ${documentBlocks.seq} <= ${readingProgress.seq}
     order by ${documentBlocks.seq} desc limit 1)`;
-}
-
-function countWords(text: string): number {
-  const trimmed = text.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 export type LibraryRow = Awaited<ReturnType<typeof libraryRows>>[number];

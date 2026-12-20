@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { uploadDocument } from "@/lib/api";
 import { isTooLarge, tooLargeMessage } from "@/lib/limits";
+import { IS_DESKTOP } from "@/lib/platform";
 import { myAccessQuery } from "@/queries/access";
 
 export const NOT_A_PDF = "Only PDF files can be added.";
@@ -16,6 +17,8 @@ export function useUploadDocument() {
     mutationKey: ["upload-document"],
     mutationFn: async (file: File) => {
       if (!(await isPdfFile(file))) throw new Error(NOT_A_PDF);
+      // The desktop app reads PDFs on this computer: no upload limits.
+      if (IS_DESKTOP) return uploadDocument(file);
       // The member's own size limit (the page limit needs the server to read the file).
       const { limits } = await queryClient.ensureQueryData(myAccessQuery());
       if (limits && isTooLarge(file, limits)) throw new Error(tooLargeMessage(limits));

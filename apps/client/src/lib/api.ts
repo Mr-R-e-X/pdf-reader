@@ -1,4 +1,7 @@
-export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+import { IS_DESKTOP } from "./platform.ts";
+
+export const API_URL =
+  import.meta.env.VITE_API_URL ?? (IS_DESKTOP ? "margin://app" : "http://localhost:3000");
 
 export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];

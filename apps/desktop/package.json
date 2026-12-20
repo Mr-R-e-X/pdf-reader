@@ -1,0 +1,35 @@
+{
+  "name": "@pdf-reader/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Margin for desktop: a quiet place to read, with your library on this computer.",
+  "homepage": "https://github.com/Mr-R-e-X/pdf-reader",
+  "author": "Margin",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "electron:dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "start": "bun scripts/build.ts && bun scripts/start.ts",
+    "package": "bun run --cwd ../client build:desktop && bun scripts/build.ts && electron-builder --config electron-builder.yml",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "pdfjs-dist": "^5.4.296"
+  },
+  "devDependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "@pdf-reader/pdf-reader": "workspace:*",
+    "@pdf-reader/shared": "workspace:*",
+    "@types/bun": "1.4.5",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "hono": "^4.9.6",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  },
+  "desktopName": "margin.desktop",
+  "productName": "Margin"
+}

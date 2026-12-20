@@ -7,8 +7,7 @@ export type ChunkResponse =
   // thousands of small objects across threads.
   { id: number; pagesJson: string } | { id: number; error: { name: string; message: string } };
 
-// Inside a Bun Worker the global scope is the worker scope.
-const scope = globalThis as unknown as Worker;
+import { parentPort } from "node:worker_threads";
 
 async function parseChunk(bytes: Uint8Array, pageNumbers: number[]): Promise<ParsedPage[]> {
   const doc = await openPdf(bytes);
@@ -19,8 +18,7 @@ async function parseChunk(bytes: Uint8Array, pageNumbers: number[]): Promise<Par
   }
 }
 
-scope.onmessage = async (event: MessageEvent<ChunkRequest>) => {
-  const { id, bytes, pages } = event.data;
+async function handle({ id, bytes, pages }: ChunkRequest): Promise<ChunkResponse> {
   let response: ChunkResponse;
   try {
     response = { id, pagesJson: JSON.stringify(await parseChunk(bytes, pages)) };
@@ -28,5 +26,17 @@ scope.onmessage = async (event: MessageEvent<ChunkRequest>) => {
     const err = error instanceof Error ? error : new Error(String(error));
     response = { id, error: { name: err.name, message: err.message } };
   }
-  scope.postMessage(response);
-};
+  return response;
+}
+
+if ("Bun" in globalThis) {
+  // Bun web Worker: the global scope is the worker scope.
+  const scope = globalThis as unknown as Worker;
+  scope.onmessage = async (event: MessageEvent<ChunkRequest>) => {
+    scope.postMessage(await handle(event.data));
+  };
+} else if (parentPort) {
+  // Node / Electron worker_threads.
+  const port = parentPort;
+  port.on("message", async (request: ChunkRequest) => port.postMessage(await handle(request)));
+}

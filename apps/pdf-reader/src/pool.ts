@@ -1,4 +1,5 @@
 import { availableParallelism, cpus } from "node:os";
+import { Worker as NodeWorker } from "node:worker_threads";
 import type { ParsedPage } from "./types.ts";
 import type { ChunkRequest, ChunkResponse } from "./worker.ts";
 
@@ -34,10 +35,77 @@ type Job = {
   reject: (error: Error) => void;
 };
 
-/** Bun Workers support ref/unref, which the DOM lib types omit. */
-type BunWorker = Worker & { ref(): void; unref(): void };
+/**
+ * The bits of a worker thread the pool uses, the same under Bun (web
+ * `Worker`, which also has ref/unref) and Node/Electron (`worker_threads`).
+ */
+type PoolWorker = {
+  post(message: ChunkRequest, transfer?: ArrayBuffer[]): void;
+  onMessage(handler: (response: ChunkResponse) => void): void;
+  onError(handler: (message: string) => void): void;
+  ref(): void;
+  unref(): void;
+  terminate(): void;
+};
 
-type Slot = { worker: BunWorker; job: Job | null };
+type Slot = { worker: PoolWorker; job: Job | null };
+
+let workerUrl: URL = new URL("./worker.ts", import.meta.url);
+
+/**
+ * Where the worker script lives. Bundlers move it (an app may ship it as
+ * `parser-worker.js`); set this before the first parse.
+ */
+export function setParserWorkerUrl(url: URL | string): void {
+  workerUrl = url instanceof URL ? url : new URL(url, import.meta.url);
+}
+
+/** Bun has a fast web `Worker`; plain Node (and Electron) only has `worker_threads`. */
+const useWebWorker = "Bun" in globalThis && typeof globalThis.Worker === "function";
+
+type NodeThread = {
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+  on(event: "message", handler: (response: ChunkResponse) => void): void;
+  on(event: "error", handler: (error: Error) => void): void;
+  on(event: "exit", handler: (code: number) => void): void;
+  ref(): void;
+  unref(): void;
+  terminate(): Promise<number>;
+};
+
+function createWorker(): PoolWorker {
+  if (useWebWorker) {
+    const worker = new Worker(workerUrl) as Worker & { ref(): void; unref(): void };
+    return {
+      post: (message, transfer = []) => worker.postMessage(message, transfer),
+      onMessage: (handler) => {
+        worker.onmessage = (event: MessageEvent<ChunkResponse>) => handler(event.data);
+      },
+      onError: (handler) => {
+        worker.onerror = (event: ErrorEvent) => handler(event.message);
+      },
+      ref: () => worker.ref(),
+      unref: () => worker.unref(),
+      terminate: () => worker.terminate(),
+    };
+  }
+  // Bun's types describe worker_threads' Worker as a web Worker; at runtime
+  // under Node it is an EventEmitter.
+  const worker = new NodeWorker(workerUrl) as unknown as NodeThread;
+  return {
+    post: (message, transfer = []) => worker.postMessage(message, transfer),
+    onMessage: (handler) => worker.on("message", handler),
+    onError: (handler) => {
+      worker.on("error", (error) => handler(error.message));
+      worker.on("exit", (code) => {
+        if (code !== 0) handler(`exited with code ${code}`);
+      });
+    },
+    ref: () => worker.ref(),
+    unref: () => worker.unref(),
+    terminate: () => void worker.terminate(),
+  };
+}
 
 const slots: Slot[] = [];
 // Grows to the largest concurrency any caller has asked for.
@@ -52,29 +120,30 @@ function toError(err: { name: string; message: string }): Error {
 }
 
 function spawn(): Slot {
-  const worker = new Worker(new URL("./worker.ts", import.meta.url)) as BunWorker;
+  const worker = createWorker();
   const slot: Slot = { worker, job: null };
 
-  worker.onmessage = (event: MessageEvent<ChunkResponse>) => {
+  worker.onMessage((response) => {
     const job = slot.job;
-    if (!job || job.id !== event.data.id) return;
+    if (!job || job.id !== response.id) return;
     slot.job = null;
     worker.unref();
-    if ("error" in event.data) job.reject(toError(event.data.error));
-    else job.resolve(JSON.parse(event.data.pagesJson) as ParsedPage[]);
+    if ("error" in response) job.reject(toError(response.error));
+    else job.resolve(JSON.parse(response.pagesJson) as ParsedPage[]);
     pump();
-  };
+  });
 
-  worker.onerror = (event: ErrorEvent) => {
+  worker.onError((message) => {
     // A crashed worker can't be trusted: fail its job and replace it.
     const job = slot.job;
     slot.job = null;
     worker.terminate();
     const index = slots.indexOf(slot);
-    if (index !== -1) slots.splice(index, 1);
-    job?.reject(new Error(`PDF worker crashed: ${event.message}`));
+    if (index === -1) return; // already replaced (or shut down)
+    slots.splice(index, 1);
+    job?.reject(new Error(`PDF worker crashed: ${message}`));
     pump();
-  };
+  });
 
   // Idle workers must not keep the process alive.
   worker.unref();
@@ -100,10 +169,10 @@ function pump(): void {
     const request: ChunkRequest = { id: job.id, bytes: job.bytes, pages: job.pages };
     if (job.bytes.buffer instanceof SharedArrayBuffer) {
       // Shared memory: every worker reads the same bytes, nothing is copied.
-      slot.worker.postMessage(request);
+      slot.worker.post(request);
     } else {
       // Transfer the per-chunk copy instead of cloning it again.
-      slot.worker.postMessage(request, [job.bytes.buffer as ArrayBuffer]);
+      slot.worker.post(request, [job.bytes.buffer as ArrayBuffer]);
     }
   }
 }

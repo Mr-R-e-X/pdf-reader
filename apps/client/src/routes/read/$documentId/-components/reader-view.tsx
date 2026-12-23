@@ -52,6 +52,8 @@ const MARGIN_NOTE_ROOM = 240;
 type ReaderViewProps = {
   ref: React.Ref<ReaderHandle>;
   blocks: ReadingBlock[];
+  /** Headings that open a new page in paged mode (chapters and their main sections). */
+  pageBreaks: Set<number>;
   /** Image URL for a figure block. */
   figureSrc: (seq: number) => string;
   highlights: Highlight[];
@@ -71,6 +73,7 @@ type ReaderViewProps = {
 export default function ReaderView({
   ref,
   blocks,
+  pageBreaks,
   figureSrc,
   highlights,
   settings,
@@ -286,6 +289,7 @@ export default function ReaderView({
       settings.spacing,
       settings.width,
       dropCaps,
+      pageBreaks,
       noteNumbers,
       expandedNote,
     ],
@@ -687,6 +691,7 @@ export default function ReaderView({
                 segments={segments.get(block.seq)}
                 figureSrc={block.figure ? figureSrc(block.seq) : undefined}
                 dropCap={dropCaps.has(block.seq)}
+                pageBreak={pageBreaks.has(block.seq)}
                 expandedNote={expandedEndSeq === block.seq ? expandedNote : null}
               />
               {expandedNote && expandedEndSeq === block.seq ? (
@@ -790,6 +795,8 @@ type BlockProps = {
   segments: Segment[] | undefined;
   figureSrc: string | undefined;
   dropCap: boolean;
+  /** Starts a new page in paged mode (a chapter or main section heading). */
+  pageBreak: boolean;
   /** Id of the note expanded after this block (marks its marker). */
   expandedNote: string | null;
 };
@@ -804,6 +811,7 @@ const Block = memo(function Block({
   segments,
   figureSrc,
   dropCap,
+  pageBreak,
   expandedNote,
 }: BlockProps) {
   if (block.kind === "figure" && block.figure) {
@@ -831,7 +839,10 @@ const Block = memo(function Block({
   if (block.kind === "heading") {
     const Tag = (["h2", "h3", "h4"] as const)[(block.level ?? 3) - 1]!;
     return (
-      <Tag data-seq={block.seq} className={`block heading heading-${block.level ?? 3}`}>
+      <Tag
+        data-seq={block.seq}
+        className={`block heading heading-${block.level ?? 3}${pageBreak ? " page-break" : ""}`}
+      >
         {children}
       </Tag>
     );
@@ -843,8 +854,10 @@ const Block = memo(function Block({
       </pre>
     );
   }
+  const variant =
+    block.kind === "entry" ? ` entry-${block.level ?? 1}` : dropCap ? " drop-cap" : "";
   return (
-    <p data-seq={block.seq} className={`block ${block.kind}${dropCap ? " drop-cap" : ""}`}>
+    <p data-seq={block.seq} className={`block ${block.kind}${variant}`}>
       {children}
     </p>
   );

@@ -16,7 +16,7 @@ import { documentTitle } from "@/lib/library";
 import DisplaySettings from "./display-settings";
 import FigureLightbox from "./figure-lightbox";
 import NotebookDrawer from "./notebook-drawer";
-import { buildIndex, sectionAt, sectionSpan, trail, wordsAt } from "./outline";
+import { buildIndex, pageBreaks, sectionAt, sectionSpan, trail, wordsAt } from "./outline";
 import OutlinePane from "./outline-pane";
 import ReaderHeader from "./reader-header";
 import {
@@ -84,6 +84,7 @@ export default function Reader({ documentId, outline, annotations, initialPositi
   // `meta` covers the whole document; `blocks` is the loaded text window.
   const meta = outline.blocks;
   const index = useMemo(() => buildIndex(meta), [meta]);
+  const breaks = useMemo(() => pageBreaks(meta), [meta]);
   const paged = usePagedBlocks(
     documentId,
     outline.pageCount,
@@ -566,6 +567,7 @@ export default function Reader({ documentId, outline, annotations, initialPositi
           <ReaderView
             ref={readerRef}
             blocks={blocks}
+            pageBreaks={breaks}
             figureSrc={(s) => figureUrl(documentId, s)}
             highlights={annotations.highlights}
             settings={settings}

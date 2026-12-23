@@ -53,6 +53,67 @@ export function buildIndex(blocks: BlockMeta[]): DocumentIndex {
   return { outline, wordsBefore, totalWords };
 }
 
+/** Chapters it takes for a document to read as a book (papers have one title). */
+const BOOK_CHAPTERS = 3;
+
+/**
+ * Headings that start a new page in paged mode: every chapter (top-level
+ * heading) and, in books, every main section inside a chapter (the highest
+ * heading level that recurs under that chapter: "Audience of This Book" in
+ * the Preface, "DBMS Architecture" in Chapter 1; a lone heading set larger
+ * doesn't count, but breaks too). Headings directly above another heading
+ * stay with it, so a run of them moves together; the run breaks once, before
+ * its first heading. Index letters and contents parts don't break: the
+ * entries under them would leave mostly empty pages.
+ */
+export function pageBreaks(blocks: BlockMeta[]): Set<number> {
+  const isHeading = (b: BlockMeta | undefined) => b?.kind === "heading";
+  const chapters = blocks.filter((b) => isHeading(b) && b.level === 1).length;
+  const sectionsBreak = chapters >= BOOK_CHAPTERS;
+
+  // Main section level of each chapter: the highest level used twice or more.
+  const counts = new Map<number, number[]>();
+  let chapter = -1;
+  for (const b of blocks) {
+    if (!isHeading(b)) continue;
+    if (b.level === 1) chapter = b.seq;
+    else if (chapter >= 0) {
+      const perLevel = counts.get(chapter) ?? [0, 0, 0, 0];
+      perLevel[b.level ?? 3]!++;
+      counts.set(chapter, perLevel);
+    }
+  }
+  const sectionLevel = new Map<number, number>();
+  for (const [seq, perLevel] of counts) {
+    const recurring = [2, 3].find((level) => perLevel[level]! >= 2);
+    sectionLevel.set(seq, recurring ?? (perLevel[2]! > 0 ? 2 : 3));
+  }
+
+  const breaks = new Set<number>();
+  chapter = -1;
+  let runStart: number | null = null;
+  let runBreaks = false;
+  let runHasChapter = false;
+  for (const [i, b] of blocks.entries()) {
+    if (isHeading(b)) {
+      if (b.level === 1) chapter = b.seq;
+      runStart ??= i;
+      const isSection =
+        sectionsBreak && chapter >= 0 && (b.level ?? 3) <= sectionLevel.get(chapter)!;
+      runBreaks ||= b.level === 1 || isSection;
+      runHasChapter ||= b.level === 1;
+      continue;
+    }
+    if (runStart !== null && runStart > 0 && runBreaks && (runHasChapter || b.kind !== "entry")) {
+      breaks.add(blocks[runStart]!.seq);
+    }
+    runStart = null;
+    runBreaks = false;
+    runHasChapter = false;
+  }
+  return breaks;
+}
+
 /** Words read up to a position (the part of the block before `offset` is prorated). */
 export function wordsAt(index: DocumentIndex, blocks: BlockMeta[], position: TextPosition) {
   const before = index.wordsBefore[position.seq] ?? index.totalWords;

@@ -78,9 +78,34 @@
   }
 
   .reader-content .block.list-item {
+    /* Items carry their own bullet or number; Tailwind's `list-item` utility
+       (same class name) would draw a second one. */
+    list-style: none;
     padding-left: 1.25em;
     text-indent: -1.25em;
     text-align: left;
+  }
+
+  /* Index and contents: one entry per line, sub-entries indented. */
+  .reader-content .block.entry {
+    --entry-indent: 0em;
+    margin: 0 0 0.2em;
+    padding-left: calc(var(--entry-indent) + 2.5em);
+    text-indent: -2.5em;
+    text-align: left;
+    hyphens: manual;
+  }
+
+  .reader-content .block.entry-2 {
+    --entry-indent: 1.25em;
+  }
+
+  .reader-content .block.entry-3 {
+    --entry-indent: 2.5em;
+  }
+
+  .reader-content .block.entry + .block:not(.entry, .heading) {
+    margin-top: 0.75em;
   }
 
   .reader-content .block.heading {
@@ -100,6 +125,17 @@
   .reader-content .heading-1 {
     font-size: 1.65em;
     font-weight: 400;
+  }
+
+  /* Paged: chapters and their main sections open at the top of a new page,
+     so the end of the previous one is plain to see. Chapters sit a little lower. */
+  .is-paged .reader-content .block.page-break {
+    break-before: column;
+    margin-top: 0;
+  }
+
+  .is-paged .reader-content .block.page-break.heading-1 {
+    padding-top: 2.5em;
   }
 
   .reader-content .heading-2 {

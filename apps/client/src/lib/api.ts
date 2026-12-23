@@ -53,7 +53,9 @@ export type TextMark = { from: number; to: number; style: "bold" | "italic" | "c
 
 export type ReadingBlock = {
   seq: number;
-  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption";
+  /** "entry": one line of an index or table of contents. */
+  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption" | "entry";
+  /** Heading level, or how deep an entry is nested. */
   level: 1 | 2 | 3 | null;
   /** Code keeps "\n" and indentation; figures have "". */
   text: string;

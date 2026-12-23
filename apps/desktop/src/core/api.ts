@@ -12,7 +12,16 @@ import {
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
-import { all, get, nowIso, recordDeletion, run, transaction, type Db } from "./db.ts";
+import {
+  all,
+  get,
+  nowIso,
+  PARSER_VERSION,
+  recordDeletion,
+  run,
+  transaction,
+  type Db,
+} from "./db.ts";
 import { libraryRows, personalWordsPerMinute } from "./library.ts";
 import { statsDetail, statsSummary } from "./stats.ts";
 
@@ -362,7 +371,9 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
     .get("/:id/status", docParam, (c) => {
       const { id: docId } = c.req.valid("param");
       c.header("Cache-Control", "no-store");
-      if (documentExists(db, docId)) return c.json({ status: "completed" });
+      if (documentExists(db, docId) && !isOutdated(db, docId)) {
+        return c.json({ status: "completed" });
+      }
       const upload = get<{ filename: string; error: string | null }>(
         db,
         "SELECT filename, error FROM document_uploads WHERE id = ?",
@@ -435,6 +446,10 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
       const { id: docId } = c.req.valid("param");
       const doc = findDocument(db, docId);
       if (!doc) return c.json({ error: "Not found" }, 404);
+      // The reader opens with the outline: don't start on text about to be replaced.
+      if (isOutdated(db, docId)) {
+        return c.json({ error: "This book is being updated. Try again in a moment." }, 503);
+      }
       const blocks = all(
         db,
         `SELECT seq, kind, level, page_start AS pageStart, page_end AS pageEnd, words,
@@ -750,6 +765,13 @@ const HIGHLIGHT_SELECT = `SELECT ${HIGHLIGHT_COLUMNS} FROM highlights`;
 
 function documentExists(db: Db, id: string) {
   return Boolean(get(db, "SELECT 1 FROM documents WHERE id = ?", id));
+}
+
+/** Parsed by an older parser version and waiting to be parsed again. */
+function isOutdated(db: Db, id: string) {
+  return Boolean(
+    get(db, "SELECT 1 FROM documents WHERE id = ? AND parser_version < ?", id, PARSER_VERSION),
+  );
 }
 
 type FolderRow = {

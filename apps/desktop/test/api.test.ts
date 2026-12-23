@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -291,5 +291,81 @@ describe("folders", () => {
     expect((await send(`/api/documents/${a}/folder`, json("PUT", { folderId: null }))).status).toBe(
       200,
     );
+  });
+});
+
+describe("books parsed by an older parser version", () => {
+  let udb: Db;
+  let uapp: ReturnType<typeof createLocalApi>;
+  let id: string;
+  const get = async (path: string) => (await uapp.request(`http://app${path}`)).json() as any;
+  const lead = "The computation takes a set of input";
+
+  /** A parsed book whose stored text looks like version 1's: extra footers, other seqs. */
+  beforeEach(async () => {
+    udb = openDatabase(":memory:");
+    uapp = createLocalApi({ db: udb, pdfDir, enqueue: () => {} });
+    const body = new FormData();
+    body.append("file", new File([readFileSync(FIXTURE)], "a.pdf", { type: "application/pdf" }));
+    const res = await uapp.request("http://app/api/documents", { method: "POST", body });
+    id = ((await res.json()) as { id: string }).id;
+    await processUpload(udb, id, join(pdfDir, `${id}.pdf`), { concurrency: 2 });
+
+    udb.exec("UPDATE document_blocks SET seq = -1 - seq * 2");
+    udb.exec("UPDATE document_blocks SET seq = -1 - seq");
+    udb.exec(`INSERT INTO document_blocks (document_id, seq, kind, text, page_start, page_end, words)
+      SELECT document_id, seq + 1, 'paragraph', 'Some Section | ' || seq, page_start, page_start, 2
+      FROM document_blocks WHERE kind != 'figure'`);
+    udb.exec("UPDATE documents SET parser_version = 1");
+  });
+
+  const oldSeq = () =>
+    (
+      udb.prepare("SELECT seq FROM document_blocks WHERE text LIKE ?").get(`${lead}%`) as {
+        seq: number;
+      }
+    ).seq;
+
+  test("are parsed again in place, keeping position, bookmarks and highlights", async () => {
+    const seq = oldSeq();
+    const post = (path: string, method: string, body: unknown) =>
+      uapp.request(`http://app/api/documents/${id}/annotations/${path}`, json(method, body));
+    await post("progress", "PUT", { seq, offset: 4 });
+    await post("bookmarks", "POST", { seq });
+    await post("bookmarks", "POST", { seq: seq + 1 }); // on a footer that goes away
+    const range = { startSeq: seq, startOffset: 4, endSeq: seq, endOffset: 15 };
+    await post("highlights", "POST", { ...range, color: "green", note: "keep me" });
+
+    expect(pendingUploads(udb)).toEqual([id]);
+    expect((await get("/api/documents")).items[0].status).toBe("processing");
+    expect((await uapp.request(`http://app/api/documents/${id}/outline`)).status).toBe(503);
+
+    const result = await processUpload(udb, id, join(pdfDir, `${id}.pdf`), { concurrency: 2 });
+    expect(result.status).toBe("completed");
+    expect(pendingUploads(udb)).toEqual([]);
+
+    const { blocks } = await get(`/api/documents/${id}/content`);
+    expect(blocks.some((b: any) => b.text.startsWith("Some Section"))).toBe(false);
+    const now = blocks.find((b: any) => b.text.startsWith(lead));
+    expect(now.seq).not.toBe(seq);
+    const annotations = await get(`/api/documents/${id}/annotations`);
+    expect(annotations.progress).toEqual({ seq: now.seq, offset: 4 });
+    expect(annotations.bookmarks).toHaveLength(2);
+    expect(annotations.bookmarks.map((b: any) => b.seq)).toContain(now.seq);
+    expect(annotations.highlights).toHaveLength(1);
+    const [h] = annotations.highlights;
+    expect(h).toMatchObject({ startSeq: now.seq, endSeq: now.seq, note: "keep me" });
+    expect(now.text.slice(h.startOffset, h.endOffset)).toBe("computation");
+    expect(h.quote).toBe("computation");
+  });
+
+  test("keep their old text when parsing again fails", async () => {
+    const seq = oldSeq();
+    const result = await processUpload(udb, id, join(pdfDir, "missing.pdf"));
+    expect(result.status).toBe("failed");
+    expect(pendingUploads(udb)).toEqual([]);
+    expect(oldSeq()).toBe(seq);
+    const [item] = (await get("/api/documents")).items;
+    expect(item).toMatchObject({ status: "completed", error: null });
   });
 });

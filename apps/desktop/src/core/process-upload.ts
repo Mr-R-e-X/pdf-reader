@@ -8,6 +8,7 @@ import {
 } from "@pdf-reader/pdf-reader";
 import { countWords } from "@pdf-reader/shared";
 import { get, nowIso, PARSER_VERSION, run, transaction, type Db } from "./db.ts";
+import { readTextIndex, remapPositions } from "./remap-positions.ts";
 
 export const UNREADABLE_PDF = "This PDF is invalid or password-protected.";
 export const PROCESSING_FAILED = "Couldn’t process this PDF.";
@@ -24,6 +25,9 @@ export type ProcessResult =
  * Parse an upload's PDF on this computer and save the reading text, figures
  * and cover in one transaction, like the server's PDF workflow. Parsing
  * happens before the transaction, so the write lock is held only briefly.
+ *
+ * A book parsed by an older parser version gets its text replaced in place:
+ * its row stays, and so do the bookmarks and highlights hanging off it.
  */
 export async function processUpload(
   db: Db,
@@ -36,9 +40,13 @@ export async function processUpload(
     "SELECT id, filename, content_hash, created_at FROM document_uploads WHERE id = ? AND error IS NULL",
     uploadId,
   );
-  const done = get(db, "SELECT 1 FROM documents WHERE id = ?", uploadId);
+  const parsed = get<{ parser_version: number }>(
+    db,
+    "SELECT parser_version FROM documents WHERE id = ?",
+    uploadId,
+  );
   // Deleted while queued, failed already, or parsed already.
-  if (!upload || done) return { status: "skipped" };
+  if (!upload || (parsed && parsed.parser_version >= PARSER_VERSION)) return { status: "skipped" };
 
   try {
     const bytes = new Uint8Array(await readFile(pdfPath));
@@ -69,10 +77,16 @@ export async function processUpload(
       // Deleted while it was parsing: drop the result.
       if (!get(db, "SELECT 1 FROM document_uploads WHERE id = ?", uploadId)) return false;
       const now = nowIso();
+      const before = parsed ? readTextIndex(db, uploadId) : null;
+      for (const table of ["document_blocks", "document_figures", "document_thumbnails"]) {
+        run(db, `DELETE FROM ${table} WHERE document_id = ?`, uploadId);
+      }
       run(
         db,
         `INSERT INTO documents (id, filename, page_count, content_hash, parser_version, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET page_count = excluded.page_count,
+           parser_version = excluded.parser_version, updated_at = excluded.updated_at`,
         upload.id,
         upload.filename,
         pageCount,
@@ -122,6 +136,7 @@ export async function processUpload(
           thumbnail.jpeg,
         );
       }
+      if (before) remapPositions(db, uploadId, before, now);
       run(db, "UPDATE document_uploads SET updated_at = ? WHERE id = ?", now, upload.id);
       return true;
     });
@@ -137,8 +152,13 @@ export async function processUpload(
   }
 }
 
-/** Record a reader-facing failure (the library shows it on the item). */
+/**
+ * Record a reader-facing failure (the library shows it on the item). A book
+ * that was only being parsed again keeps its current text instead, marked up
+ * to date so it opens and isn't retried on every start.
+ */
 export function markFailed(db: Db, uploadId: string, error: string) {
+  run(db, "UPDATE documents SET parser_version = ? WHERE id = ?", PARSER_VERSION, uploadId);
   run(
     db,
     "UPDATE document_uploads SET error = ?, updated_at = ? WHERE id = ? AND id NOT IN (SELECT id FROM documents)",
@@ -148,15 +168,19 @@ export function markFailed(db: Db, uploadId: string, error: string) {
   );
 }
 
-/** Uploads still waiting to be parsed (oldest first), e.g. after the app quit mid-parse. */
+/**
+ * Uploads still waiting to be parsed (oldest first), e.g. after the app quit
+ * mid-parse, then books parsed by an older version of the parser.
+ */
 export function pendingUploads(db: Db): string[] {
   return (
     db
       .prepare(
         `SELECT u.id FROM document_uploads u
-         WHERE u.error IS NULL AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = u.id)
-         ORDER BY u.created_at`,
+         LEFT JOIN documents d ON d.id = u.id
+         WHERE u.error IS NULL AND (d.id IS NULL OR d.parser_version < ?)
+         ORDER BY d.id IS NOT NULL, u.created_at`,
       )
-      .all() as Array<{ id: string }>
+      .all(PARSER_VERSION) as Array<{ id: string }>
   ).map((row) => row.id);
 }

@@ -14,8 +14,12 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
  */
 export type Db = DatabaseSync;
 
-/** Bump when the parser's output changes; documents keep the version they were parsed with. */
-export const PARSER_VERSION = 1;
+/**
+ * Bump when the parser's output changes: books parsed by an older version are
+ * parsed again when the app starts (see `pendingUploads`).
+ * 2: index/contents entries, running footers, hyphenation, heading levels, tip boxes.
+ */
+export const PARSER_VERSION = 2;
 
 const MIGRATIONS: string[] = [
   `
@@ -43,7 +47,7 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX documents_content_hash_idx ON documents (content_hash);
 
-  -- Reading-ordered text (see assembleBlocks). Immutable once written.
+  -- Reading-ordered text (see assembleBlocks). Replaced as a whole when parsed again.
   CREATE TABLE document_blocks (
     document_id TEXT NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
     seq INTEGER NOT NULL,

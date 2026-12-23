@@ -5,7 +5,7 @@ import {
   WPM_WINDOW_DAYS,
   wordsPerMinuteFrom,
 } from "@pdf-reader/shared";
-import { all, get, type Db } from "./db.ts";
+import { all, get, PARSER_VERSION, type Db } from "./db.ts";
 
 type RawLibraryRow = {
   id: string;
@@ -13,6 +13,7 @@ type RawLibraryRow = {
   createdAt: string;
   error: string | null;
   pageCount: number | null;
+  parserVersion: number | null;
   coverColor: string | null;
   folderId: string | null;
   progressSeq: number | null;
@@ -47,7 +48,7 @@ export function libraryRows(db: Db) {
     db,
     `SELECT
        u.id, u.filename, u.created_at AS createdAt, u.error, u.folder_id AS folderId,
-       d.page_count AS pageCount, d.cover_color AS coverColor,
+       d.page_count AS pageCount, d.parser_version AS parserVersion, d.cover_color AS coverColor,
        p.seq AS progressSeq, p."offset" AS progressOffset, p.updated_at AS progressUpdatedAt,
        (SELECT count(*) FROM document_blocks b WHERE b.document_id = d.id) AS blockCount,
        (SELECT coalesce(sum(b.words), 0) FROM document_blocks b WHERE b.document_id = d.id) AS wordCount,
@@ -94,7 +95,10 @@ export function libraryRows(db: Db) {
       title: documentTitle(row.filename),
       status:
         row.pageCount !== null
-          ? ("completed" as const)
+          ? // Waiting to be parsed again by a newer parser: positions are about to move.
+            (row.parserVersion ?? 0) < PARSER_VERSION
+            ? ("processing" as const)
+            : ("completed" as const)
           : row.error
             ? ("failed" as const)
             : ("processing" as const),

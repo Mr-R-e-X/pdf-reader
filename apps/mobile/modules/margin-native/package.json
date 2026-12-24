@@ -1,0 +1,7 @@
+{
+  "name": "margin-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Margin's native pieces: a small HTTP server, LAN addresses and files opened from other apps.",
+  "main": "src/index.ts"
+}

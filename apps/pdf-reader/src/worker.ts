@@ -29,8 +29,11 @@ async function handle({ id, bytes, pages }: ChunkRequest): Promise<ChunkResponse
   return response;
 }
 
-if ("Bun" in globalThis) {
-  // Bun web Worker: the global scope is the worker scope.
+if (
+  "Bun" in globalThis ||
+  typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== "undefined"
+) {
+  // Bun or browser web Worker: the global scope is the worker scope.
   const scope = globalThis as unknown as Worker;
   scope.onmessage = async (event: MessageEvent<ChunkRequest>) => {
     scope.postMessage(await handle(event.data));

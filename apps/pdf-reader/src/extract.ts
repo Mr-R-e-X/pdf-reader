@@ -1,6 +1,6 @@
 import { parseFontStyle } from "./fonts.ts";
 import { textItemGeometry, type Transform } from "./geometry.ts";
-import { pdfjs, type PdfjsDocument, type PdfjsPage } from "./pdfjs.ts";
+import { pdfjs, pdfjsOptions, type PdfjsDocument, type PdfjsPage } from "./pdfjs.ts";
 import type { ParsedPage, TextDirection, TextRun } from "./types.ts";
 import { clusterWords, clusterLines } from "./cluster.ts";
 import { findFigureRegions, renderRegions } from "./figures.ts";
@@ -176,6 +176,8 @@ export async function openPdf(data: Uint8Array | ArrayBuffer): Promise<PdfjsDocu
     isEvalSupported: false,
     useSystemFonts: true,
     disableFontFace: true,
+    // Browser only (see browser/pdfjs.ts): canvases and fonts for a worker.
+    ...pdfjsOptions,
   } as Parameters<typeof pdfjs.getDocument>[0]);
   return loadingTask.promise;
 }

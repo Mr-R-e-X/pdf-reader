@@ -7,7 +7,7 @@ import {
   fetchFolders,
   fetchLibrary,
 } from "@/lib/api";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 
 export function libraryQuery() {
   return queryOptions({
@@ -59,6 +59,6 @@ export function foldersQuery() {
   return queryOptions({
     queryKey: ["folders"],
     queryFn: ({ signal }) => fetchFolders(signal).then((data) => data.folders),
-    enabled: IS_DESKTOP,
+    enabled: IS_LOCAL,
   });
 }

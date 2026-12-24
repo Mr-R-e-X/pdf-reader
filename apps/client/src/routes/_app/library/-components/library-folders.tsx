@@ -24,7 +24,7 @@ import {
   useRenameFolder,
 } from "@/hooks/use-folders";
 import type { Folder, LibraryItem } from "@/lib/api";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 /** Drag type for a library cover being dropped on a folder. */
@@ -32,7 +32,7 @@ const DOCUMENT_DRAG_TYPE = "application/x-margin-document";
 
 /** Lets a cover or row be dragged onto a folder chip (desktop app). */
 export function documentDragProps(documentId: string) {
-  if (!IS_DESKTOP) return {};
+  if (!IS_LOCAL) return {};
   return {
     onDragStart: (event: DragEvent) => {
       event.dataTransfer.setData(DOCUMENT_DRAG_TYPE, documentId);

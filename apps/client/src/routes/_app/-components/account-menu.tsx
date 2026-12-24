@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSignOut } from "@/hooks/use-sign-out";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 import { accessRequestsQuery } from "@/queries/access";
 
 type AccountMenuProps = {
@@ -24,7 +24,7 @@ const ITEM =
 
 /** Avatar button with the signed-in account, members (admin) and sign-out. */
 export default function AccountMenu(props: AccountMenuProps) {
-  return IS_DESKTOP ? <LocalAccountMenu /> : <SignedInAccountMenu {...props} />;
+  return IS_LOCAL ? <LocalAccountMenu /> : <SignedInAccountMenu {...props} />;
 }
 
 function SignedInAccountMenu({ user, isAdmin = false }: AccountMenuProps) {

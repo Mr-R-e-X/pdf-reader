@@ -23,7 +23,11 @@
     "desktop:install:win": "bun run --cwd apps/desktop install-app:win",
     "desktop:install:linux": "bun run --cwd apps/desktop install-app:linux",
     "desktop:install:deb": "bun run --cwd apps/desktop install-app:deb",
-    "desktop:install:arch": "bun run --cwd apps/desktop install-app:arch"
+    "desktop:install:arch": "bun run --cwd apps/desktop install-app:arch",
+    "mobile:dev": "bun run --cwd apps/mobile dev",
+    "mobile:build:apk": "bun run --cwd apps/mobile build:apk",
+    "mobile:build:dev": "bun run --cwd apps/mobile build:dev",
+    "mobile:build:apk:local": "bun run --cwd apps/mobile build:apk:local"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

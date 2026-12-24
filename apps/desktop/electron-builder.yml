@@ -16,11 +16,27 @@ asarUnpack:
   - node_modules/@napi-rs/**
   - node_modules/pdfjs-dist/**
 linux:
-  target: [AppImage, deb]
+  target: [AppImage, deb, pacman]
   maintainer: Margin
   # Window ↔ launcher entry (WM_CLASS).
   syncDesktopName: true
   category: Office
+  mimeTypes: [application/pdf]
+pacman:
+  # Lowercase: pacman refuses capitals in package names.
+  packageName: margin
+  # electron-builder's defaults name packages Arch has dropped (http-parser).
+  depends:
+    - gtk3
+    - nss
+    - alsa-lib
+    - libxss
+    - libxtst
+    - libnotify
+    - xdg-utils
+    - at-spi2-core
+    - util-linux-libs
+    - libsecret
 mac:
   target: dmg
   category: public.app-category.productivity

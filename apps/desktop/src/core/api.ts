@@ -23,6 +23,7 @@ import {
   type Db,
 } from "./db.ts";
 import { libraryRows, personalWordsPerMinute } from "./library.ts";
+import type { ShareController } from "./share.ts";
 import { statsDetail, statsSummary } from "./stats.ts";
 
 export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
@@ -35,6 +36,8 @@ export type LocalApiOptions = {
   enqueue: (uploadId: string, pdfPath: string) => void;
   /** Dev only: the renderer's origin (a Vite dev server) allowed to call in. */
   devOrigin?: string;
+  /** Share to phone (desktop app only; see share.ts). */
+  share?: ShareController;
 };
 
 /** Path to an upload's original PDF. */
@@ -48,7 +51,7 @@ export function pdfPathFor(pdfDir: string, id: string) {
  * Served on `margin://app/api/*` (see main/protocol.ts); there is one
  * reader, so nothing here needs a session.
  */
-export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptions) {
+export function createLocalApi({ db, pdfDir, enqueue, devOrigin, share }: LocalApiOptions) {
   const id = z.uuid();
   const docParam = zValidator("param", z.object({ id }));
 
@@ -330,6 +333,7 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
           hasThumbnail: row.hasThumbnail,
           coverColor: row.coverColor,
           folderId: row.folderId,
+          isPrivate: row.isPrivate,
         })),
       });
     })
@@ -566,6 +570,25 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
         return c.json({ id: docId, folderId });
       },
     )
+    .put(
+      "/:id/private",
+      docParam,
+      zValidator("json", z.object({ isPrivate: z.boolean() })),
+      (c) => {
+        // On the upload, like the folder: a PDF can be kept private while it's still being read.
+        const { id: docId } = c.req.valid("param");
+        const { isPrivate } = c.req.valid("json");
+        const result = run(
+          db,
+          "UPDATE document_uploads SET is_private = ?, updated_at = ? WHERE id = ?",
+          isPrivate ? 1 : 0,
+          nowIso(),
+          docId,
+        );
+        if (!result.changes) return c.json({ error: "Not found" }, 404);
+        return c.json({ id: docId, isPrivate });
+      },
+    )
     .delete("/:id", docParam, async (c) => {
       const { id: docId } = c.req.valid("param");
       // Removing the upload removes the document; blocks, figures, bookmarks,
@@ -725,6 +748,20 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
     }),
   );
 
+  // Share to phone: on while the dialog is open (it polls GET to follow network changes).
+  const sharing = new Hono()
+    .use("*", async (c, next) => {
+      if (!share) return c.json({ error: "Sharing isn't available here." }, 404);
+      c.header("Cache-Control", "no-store");
+      return next();
+    })
+    .get("/", async (c) => c.json(await share!.status()))
+    .post("/", async (c) => c.json(await share!.start()))
+    .delete("/", async (c) => {
+      await share!.stop();
+      return c.body(null, 204);
+    });
+
   const app = new Hono();
   if (devOrigin) app.use("/api/*", cors({ origin: devOrigin, credentials: true }));
   app
@@ -733,6 +770,7 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
     .route("/api/highlights", highlights)
     .route("/api/folders", folders)
     .route("/api/access", access)
+    .route("/api/share", sharing)
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
       console.error("[api]", c.req.method, c.req.path, error);

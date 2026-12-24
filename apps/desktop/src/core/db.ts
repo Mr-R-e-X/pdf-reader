@@ -151,6 +151,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE document_uploads ADD COLUMN folder_id TEXT REFERENCES folders (id) ON DELETE SET NULL;
   CREATE INDEX document_uploads_folder_idx ON document_uploads (folder_id);
   `,
+  // Private PDFs are never offered to phones (see share.ts); everything else is.
+  `
+  ALTER TABLE document_uploads ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** Open (creating if needed) and migrate the library at `path` (":memory:" for tests). */

@@ -1,10 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, shell, type Rectangle } from "electron";
 import { createLocalApi, pdfPathFor } from "../core/api.ts";
 import { openDatabase } from "../core/db.ts";
 import { pendingUploads } from "../core/process-upload.ts";
+import { createShareServer, type ShareController } from "../core/share.ts";
 import { createParserHost } from "./parser-host.ts";
 import { APP_ORIGIN, handleScheme, registerScheme } from "./protocol.ts";
 
@@ -30,6 +32,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 let stopParser: (() => void) | undefined;
+let share: ShareController | undefined;
 
 function start() {
   const dataDir = app.getPath("userData");
@@ -40,7 +43,9 @@ function start() {
 
   const parser = createParserHost({ db, dbPath, script: join(here, "parser.mjs") });
   stopParser = parser.stop;
+  share = createShareServer({ db, pdfDir, deviceName: hostname() });
   const api = createLocalApi({
+    share,
     db,
     pdfDir,
     enqueue: parser.enqueue,
@@ -104,6 +109,12 @@ function createWindow(dataDir: string) {
     if (/^https?:/.test(url)) void shell.openExternal(url);
   });
 
+  // A reload or a closed window can't close its share dialog; stop sharing for it.
+  win.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void share?.stop();
+  });
+  win.on("closed", () => void share?.stop());
+
   win.on("close", () => {
     writeWindowState(stateFile, { bounds: win.getNormalBounds(), maximized: win.isMaximized() });
   });
@@ -116,7 +127,10 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("will-quit", () => stopParser?.());
+app.on("will-quit", () => {
+  stopParser?.();
+  void share?.stop();
+});
 
 type WindowState = { bounds: Rectangle; maximized: boolean };
 

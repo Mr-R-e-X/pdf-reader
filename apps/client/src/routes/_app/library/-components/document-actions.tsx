@@ -8,6 +8,8 @@ import {
   Folder as FolderIcon,
   FolderInput,
   FolderPlus,
+  Lock,
+  LockOpen,
   Palette,
   Pipette,
   Trash2,
@@ -15,7 +17,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { deleteDocument, updateCoverColor, type LibraryItem } from "@/lib/api";
+import { deleteDocument, setDocumentPrivate, updateCoverColor, type LibraryItem } from "@/lib/api";
 import { useCreateFolder, useMoveToFolder } from "@/hooks/use-folders";
 import { COVER_SWATCHES, isLightColor } from "@/lib/covers";
 import { IS_DESKTOP } from "@/lib/platform";
@@ -76,6 +78,7 @@ export default function DocumentActions({ item, title, alwaysVisible }: Document
                     <ChevronRight aria-hidden="true" className="ml-auto text-fg-muted" />
                   </MenuRow>
                 ) : null}
+                {IS_DESKTOP ? <PrivacyRow item={item} onDone={() => onOpenChange(false)} /> : null}
                 <MenuRow icon={<Trash2 />} danger onClick={() => setView("remove")}>
                   Remove
                 </MenuRow>
@@ -120,6 +123,41 @@ function MenuRow({ icon, danger, onClick, children }: MenuRowProps) {
       {icon}
       {children}
     </button>
+  );
+}
+
+/** Keep a PDF off phones, or share it again; shows at once, the request follows. */
+function PrivacyRow({ item, onDone }: { item: LibraryItem; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const isPrivate = item.isPrivate ?? false;
+
+  function toggle() {
+    const next = !isPrivate;
+    const setPrivate = (value: boolean) =>
+      queryClient.setQueryData(libraryQuery().queryKey, (data) =>
+        data
+          ? {
+              ...data,
+              items: data.items.map((i) => (i.id === item.id ? { ...i, isPrivate: value } : i)),
+            }
+          : data,
+      );
+    setPrivate(next);
+    onDone();
+    setDocumentPrivate(item.id, next).catch(() => {
+      setPrivate(isPrivate);
+      toast.error(next ? "Couldn’t make this PDF private." : "Couldn’t share this PDF again.");
+    });
+  }
+
+  return isPrivate ? (
+    <MenuRow icon={<LockOpen />} onClick={toggle}>
+      Share with phones
+    </MenuRow>
+  ) : (
+    <MenuRow icon={<Lock />} onClick={toggle}>
+      Keep private
+    </MenuRow>
   );
 }
 

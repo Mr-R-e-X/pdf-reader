@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Check, LoaderCircle, Lock, TriangleAlert } from "lucide-react";
 import BookCover from "@/components/book-cover";
 import ProgressRing from "@/components/progress-ring";
 import { thumbnailUrl, type LibraryItem } from "@/lib/api";
@@ -45,6 +45,7 @@ function LibraryTile({ item }: LibraryTileProps) {
     return (
       <div className="group relative">
         <BookCover id={item.id} title={title} muted>
+          {item.isPrivate ? <PrivateMark /> : null}
           <span className="absolute inset-0 grid place-items-center text-fg-muted [&_svg]:size-7">
             {failed ? (
               <TriangleAlert aria-hidden="true" />
@@ -80,7 +81,7 @@ function LibraryTile({ item }: LibraryTileProps) {
         to="/read/$documentId"
         params={{ documentId: item.id }}
         // The cover carries the title; name the link for screen readers.
-        aria-label={`${title}, ${state === "unread" ? "unread" : state === "finished" ? "finished" : `${pct}% read`}`}
+        aria-label={`${title}, ${state === "unread" ? "unread" : state === "finished" ? "finished" : `${pct}% read`}${item.isPrivate ? ", private" : ""}`}
         title={title}
         className="block"
       >
@@ -108,6 +109,7 @@ function LibraryTile({ item }: LibraryTileProps) {
               </span>
             </span>
           ) : null}
+          {item.isPrivate ? <PrivateMark /> : null}
           {state === "finished" ? (
             <span className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-surface-solid text-success shadow-sm [&_svg]:size-4">
               <Check aria-label="Finished" />
@@ -119,5 +121,21 @@ function LibraryTile({ item }: LibraryTileProps) {
         <DocumentActions item={item} title={title} />
       </div>
     </div>
+  );
+}
+
+/**
+ * Kept off phones when sharing. Under the top-left actions button, clear of
+ * the title and byline at the foot of the cover.
+ */
+function PrivateMark() {
+  return (
+    <span
+      title="Private: not shared with phones"
+      className="absolute top-12 left-3 grid size-7 place-items-center rounded-full bg-surface-solid/90 text-fg-secondary shadow-sm [&_svg]:size-3.5"
+    >
+      <Lock aria-hidden="true" />
+      <span className="sr-only">Private</span>
+    </span>
   );
 }

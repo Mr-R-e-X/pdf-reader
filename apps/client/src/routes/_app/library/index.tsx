@@ -19,6 +19,7 @@ import LibraryRows from "./-components/library-rows";
 import LibrarySearch from "./-components/library-search";
 import LibraryToolbar from "./-components/library-toolbar";
 import NightstandShelf from "./-components/nightstand-shelf";
+import ShareDialog from "./-components/share-dialog";
 
 // All optional so links to /library need no search params; defaults below.
 type LibrarySearchParams = {
@@ -129,12 +130,15 @@ function Library() {
       <PageHeader
         title="Library"
         actions={
-          <LibrarySearch
-            value={search.q ?? ""}
-            documents={items.length}
-            highlights={highlightTotal}
-            onChange={(q) => update({ q })}
-          />
+          <div className="flex items-center gap-4">
+            <LibrarySearch
+              value={search.q ?? ""}
+              documents={items.length}
+              highlights={highlightTotal}
+              onChange={(q) => update({ q })}
+            />
+            {IS_DESKTOP ? <ShareDialog /> : null}
+          </div>
         }
       />
 

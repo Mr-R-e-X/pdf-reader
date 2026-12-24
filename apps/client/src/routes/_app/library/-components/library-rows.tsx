@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { LoaderCircle, TriangleAlert } from "lucide-react";
+import { LoaderCircle, Lock, TriangleAlert } from "lucide-react";
 import BookCover from "@/components/book-cover";
 import ProgressRing from "@/components/progress-ring";
 import { thumbnailUrl, type LibraryItem } from "@/lib/api";
@@ -52,6 +52,12 @@ function LibraryRow({ item }: LibraryRowProps) {
           {item.status === "processing" ? "Preparing…" : null}
           {item.status === "failed" ? <span className="text-danger">{item.error}</span> : null}
           {ready ? `${item.pageCount ?? "?"} pages` : null}
+          {item.isPrivate ? (
+            <span title="Not shared with phones">
+              {" · "}
+              <Lock aria-hidden="true" className="inline size-3 align-[-1px]" /> Private
+            </span>
+          ) : null}
         </span>
       </span>
     </>

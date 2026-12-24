@@ -369,3 +369,37 @@ describe("books parsed by an older parser version", () => {
     expect(item).toMatchObject({ status: "completed", error: null });
   });
 });
+
+describe("private PDFs", () => {
+  test("shared by default; can be kept private, even while being read", async () => {
+    const pdb = openDatabase(":memory:");
+    const papp = createLocalApi({ db: pdb, pdfDir, enqueue: () => {} });
+    const send = (path: string, init?: RequestInit) => papp.request(`http://app${path}`, init);
+    const body = new FormData();
+    body.append(
+      "file",
+      new File([readFileSync(FIXTURE)], "diary.pdf", { type: "application/pdf" }),
+    );
+    const { id } = (await (await send("/api/documents", { method: "POST", body })).json()) as {
+      id: string;
+    };
+    const items = async () =>
+      ((await (await send("/api/documents")).json()) as { items: any[] }).items;
+    expect((await items())[0]).toMatchObject({ id, status: "processing", isPrivate: false });
+
+    const res = await send(`/api/documents/${id}/private`, json("PUT", { isPrivate: true }));
+    expect(await res.json()).toEqual({ id, isPrivate: true });
+    expect((await items())[0]).toMatchObject({ id, isPrivate: true });
+
+    await send(`/api/documents/${id}/private`, json("PUT", { isPrivate: false }));
+    expect((await items())[0]).toMatchObject({ isPrivate: false });
+
+    const missing = "00000000-0000-4000-8000-00000000abcd";
+    expect(
+      (await send(`/api/documents/${missing}/private`, json("PUT", { isPrivate: true }))).status,
+    ).toBe(404);
+    expect(
+      (await send(`/api/documents/${id}/private`, json("PUT", { isPrivate: "yes" }))).status,
+    ).toBe(400);
+  });
+});

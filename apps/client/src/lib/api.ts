@@ -32,6 +32,8 @@ export type LibraryItem = {
   coverColor?: string | null;
   /** Library folder (desktop app only); null = not in a folder. */
   folderId?: string | null;
+  /** Kept off phones when sharing (desktop app only); PDFs are shared by default. */
+  isPrivate?: boolean;
 };
 
 /** A library folder (desktop app only). Flat: each PDF is in at most one. */
@@ -165,6 +167,39 @@ export function moveToFolder(id: string, folderId: string | null) {
     `/${enc(id)}/folder`,
     json("PUT", { folderId }),
   );
+}
+
+/** Keep a PDF off phones (true) or share it again (false). Desktop app only. */
+export function setDocumentPrivate(id: string, isPrivate: boolean) {
+  return request<{ id: string; isPrivate: boolean }>(
+    `/${enc(id)}/private`,
+    json("PUT", { isPrivate }),
+  );
+}
+
+// ---- Share to phone (desktop app only) ----
+
+export type ShareStatus =
+  | { active: false }
+  | {
+      active: true;
+      /** What the QR code holds; null while this computer isn't on a network. */
+      url: string | null;
+      hosts: string[];
+      port: number;
+      /** SVG document of the QR code; null when `url` is. */
+      qrSvg: string | null;
+      deviceName: string;
+      sharedCount: number;
+    };
+
+/** Start sharing to phones, or (while on) read the current address again. */
+export function startSharing() {
+  return apiRequest<ShareStatus>("/api/share", { method: "POST" });
+}
+
+export function stopSharing() {
+  return apiRequest<void>("/api/share", { method: "DELETE" });
 }
 
 // ---- Library folders (desktop app only) ----

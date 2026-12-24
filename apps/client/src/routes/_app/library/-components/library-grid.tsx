@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Check, LoaderCircle, Lock, TriangleAlert } from "lucide-react";
 import BookCover from "@/components/book-cover";
 import ProgressRing from "@/components/progress-ring";
 import { thumbnailUrl, type LibraryItem } from "@/lib/api";
@@ -108,6 +108,7 @@ function LibraryTile({ item }: LibraryTileProps) {
               </span>
             </span>
           ) : null}
+          {item.isPrivate ? <PrivateMark /> : null}
           {state === "finished" ? (
             <span className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-surface-solid text-success shadow-sm [&_svg]:size-4">
               <Check aria-label="Finished" />
@@ -119,5 +120,17 @@ function LibraryTile({ item }: LibraryTileProps) {
         <DocumentActions item={item} title={title} />
       </div>
     </div>
+  );
+}
+
+/** Kept off phones when sharing. */
+function PrivateMark() {
+  return (
+    <span
+      title="Private: not shared with phones"
+      className="absolute bottom-2.5 left-2.5 grid size-7 place-items-center rounded-full bg-surface-solid/90 text-fg-secondary shadow-sm [&_svg]:size-3.5"
+    >
+      <Lock aria-label="Private" />
+    </span>
   );
 }

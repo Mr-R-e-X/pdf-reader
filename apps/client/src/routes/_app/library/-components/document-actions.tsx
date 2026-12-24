@@ -1,14 +1,28 @@
 import { Popover } from "@base-ui/react/popover";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Ellipsis, Palette, Pipette, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Ellipsis,
+  Folder as FolderIcon,
+  FolderInput,
+  FolderPlus,
+  Palette,
+  Pipette,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { deleteDocument, updateCoverColor, type LibraryItem } from "@/lib/api";
+import { useCreateFolder, useMoveToFolder } from "@/hooks/use-folders";
 import { COVER_SWATCHES, isLightColor } from "@/lib/covers";
+import { IS_DESKTOP } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-import { libraryQuery } from "@/queries/document";
+import { foldersQuery, libraryQuery } from "@/queries/document";
 
-type View = "menu" | "cover" | "remove";
+type View = "menu" | "cover" | "folder" | "remove";
 
 type DocumentActionsProps = {
   item: LibraryItem;
@@ -56,12 +70,25 @@ export default function DocumentActions({ item, title, alwaysVisible }: Document
                     <ChevronRight aria-hidden="true" className="ml-auto text-fg-muted" />
                   </MenuRow>
                 ) : null}
+                {IS_DESKTOP ? (
+                  <MenuRow icon={<FolderInput />} onClick={() => setView("folder")}>
+                    Move to folder
+                    <ChevronRight aria-hidden="true" className="ml-auto text-fg-muted" />
+                  </MenuRow>
+                ) : null}
                 <MenuRow icon={<Trash2 />} danger onClick={() => setView("remove")}>
                   Remove
                 </MenuRow>
               </div>
             ) : null}
             {view === "cover" ? <CoverView item={item} onBack={() => setView("menu")} /> : null}
+            {view === "folder" ? (
+              <FolderView
+                item={item}
+                onBack={() => setView("menu")}
+                onDone={() => onOpenChange(false)}
+              />
+            ) : null}
             {view === "remove" ? (
               <RemoveView id={item.id} onCancel={() => onOpenChange(false)} />
             ) : null}
@@ -202,6 +229,125 @@ function Swatch({ color, label, selected, onClick }: SwatchProps) {
         selected && "ring-2 ring-fg ring-offset-2 ring-offset-surface-solid",
       )}
     >
+      {selected ? <Check aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
+type FolderViewProps = {
+  item: LibraryItem;
+  onBack: () => void;
+  onDone: () => void;
+};
+
+/** Pick a folder for this PDF, take it out of one, or make a new one for it. */
+function FolderView({ item, onBack, onDone }: FolderViewProps) {
+  const folders = useQuery(foldersQuery()).data ?? [];
+  const move = useMoveToFolder();
+  const create = useCreateFolder();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const current = item.folderId ?? null;
+
+  function choose(folderId: string | null, folderName?: string) {
+    onDone();
+    if (folderId === current) return;
+    // Not mutate()'s callbacks: those are dropped once this view unmounts (the menu closes).
+    move.mutateAsync({ id: item.id, folderId }).then(
+      () => toast.success(folderName ? `Moved to ${folderName}` : "Taken out of its folder"),
+      (error: Error) => toast.error("Couldn’t move it", { description: error.message }),
+    );
+  }
+
+  async function createAndMove(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const folder = await create.mutateAsync(trimmed).catch(() => null);
+    if (folder) choose(folder.id, folder.name);
+  }
+
+  return (
+    <div className="w-56">
+      <div className="mb-1 flex items-center gap-1 px-1.5 pt-1.5">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back"
+          className="-ml-1 grid size-6 place-items-center rounded-full text-fg-muted hover:bg-soft hover:text-fg [&_svg]:size-4"
+        >
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span className="label">Move to</span>
+      </div>
+      <div role="radiogroup" aria-label="Folder" className="flex max-h-64 flex-col overflow-y-auto">
+        {folders.map((folder) => (
+          <FolderRow
+            key={folder.id}
+            selected={current === folder.id}
+            onClick={() => choose(folder.id, folder.name)}
+          >
+            {folder.name}
+          </FolderRow>
+        ))}
+        {current ? (
+          <FolderRow selected={false} muted onClick={() => choose(null)}>
+            No folder
+          </FolderRow>
+        ) : null}
+      </div>
+      {creating ? (
+        <form onSubmit={createAndMove} className="p-1.5">
+          <input
+            aria-label="New folder name"
+            // The reader just asked for this field.
+            autoFocus
+            value={name}
+            maxLength={80}
+            placeholder="Folder name"
+            disabled={create.isPending}
+            onChange={(event) => {
+              setName(event.target.value);
+              create.reset();
+            }}
+            className="h-8 w-full rounded-control border border-border bg-surface-solid px-2.5 text-sm outline-none placeholder:text-fg-muted focus:border-accent"
+          />
+          {create.isError ? (
+            <p role="alert" className="mt-1.5 text-xs text-danger">
+              {create.error.message}
+            </p>
+          ) : null}
+        </form>
+      ) : (
+        <MenuRow icon={<FolderPlus />} onClick={() => setCreating(true)}>
+          New folder…
+        </MenuRow>
+      )}
+    </div>
+  );
+}
+
+type FolderRowProps = React.PropsWithChildren<{
+  selected: boolean;
+  muted?: boolean;
+  onClick: () => void;
+}>;
+
+function FolderRow({ selected, muted, onClick, children }: FolderRowProps) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-soft hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0",
+        muted ? "text-fg-muted" : "text-fg-secondary",
+        selected && "text-fg",
+      )}
+    >
+      <FolderIcon aria-hidden="true" className="text-fg-muted" />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
       {selected ? <Check aria-hidden="true" /> : null}
     </button>
   );

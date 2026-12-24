@@ -4,8 +4,10 @@ import {
   fetchDocumentContent,
   fetchDocumentOutline,
   fetchDocumentPages,
+  fetchFolders,
   fetchLibrary,
 } from "@/lib/api";
+import { IS_DESKTOP } from "@/lib/platform";
 
 export function libraryQuery() {
   return queryOptions({
@@ -49,5 +51,14 @@ export function documentPagesQuery(id: string, from: number, to: number) {
     queryFn: ({ signal }) => fetchDocumentPages(id, from, to, signal),
     // Parsed text never changes.
     staleTime: Infinity,
+  });
+}
+
+/** Library folders (desktop app only; the web has none yet). */
+export function foldersQuery() {
+  return queryOptions({
+    queryKey: ["folders"],
+    queryFn: ({ signal }) => fetchFolders(signal).then((data) => data.folders),
+    enabled: IS_DESKTOP,
   });
 }

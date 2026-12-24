@@ -1,21 +1,38 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { LoaderCircle, Plus } from "lucide-react";
 import { useEffect, useRef, type ChangeEvent } from "react";
-import { useUploadDocument } from "@/hooks/use-upload-document";
+import { reportBatch, useUploadDocument } from "@/hooks/use-upload-document";
 
 const ERROR_VISIBLE_MS = 4000;
 
-/** "Add PDF" pill in the dock: picks a PDF, uploads it, then shows the library. */
+/**
+ * "Add PDF" pill in the dock: picks one or more PDFs, uploads them, then shows
+ * the library. With a library folder open, they go into that folder.
+ */
 export default function AddPdfButton() {
   const input = useRef<HTMLInputElement>(null);
   const upload = useUploadDocument();
   const navigate = useNavigate();
+  const folderId = useRouterState({
+    select: (state) =>
+      state.location.pathname === "/library"
+        ? (state.location.search as { folder?: string }).folder
+        : undefined,
+  });
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file) return;
-    upload.mutate(file, { onSuccess: () => void navigate({ to: "/library" }) });
+    if (files.length === 0) return;
+    upload.mutate(
+      { files, folderId },
+      {
+        onSuccess: (result) => {
+          reportBatch(result);
+          void navigate({ to: "/library", search: folderId ? { folder: folderId } : {} });
+        },
+      },
+    );
   }
 
   const { isError, reset } = upload;
@@ -56,6 +73,7 @@ export default function AddPdfButton() {
         type="file"
         // Steer the picker to PDFs; the upload hook still checks the file itself.
         accept=".pdf,application/pdf"
+        multiple
         className="hidden"
         onChange={onChange}
       />

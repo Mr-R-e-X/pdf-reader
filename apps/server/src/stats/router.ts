@@ -13,6 +13,19 @@ import {
 import { requireAuth, type AuthEnv } from "../auth/middleware.ts";
 import { minutesFor, personalWordsPerMinute } from "../documents/sessions/utils.ts";
 import { documentTitle, libraryRows, wordCountSql, type LibraryRow } from "../documents/utils.ts";
+import {
+  addDays,
+  calendarDays,
+  daysAfterMonday,
+  isTimeZone,
+  localDate,
+  mondayOf,
+  streaks,
+  sum,
+  toMinutes,
+  weeklyTotals,
+  type DayTotal,
+} from "@pdf-reader/shared";
 import { postgresTimeZone } from "./time-zone.ts";
 
 const CALENDAR_DAYS = 35;
@@ -131,19 +144,7 @@ export const statsRouter = new Hono<AuthEnv>()
       ]);
 
       const daily = calendarDays(days, today, 7 * (weeks - 1) + daysAfterMonday(today) + 1);
-      const totalsByDate = new Map(days.map((d) => [d.date, d]));
-      const weekly = Array.from({ length: weeks }, (_, i) => {
-        const weekStart = addDays(from, 7 * i);
-        const weekDays = Array.from({ length: 7 }, (_, j) =>
-          totalsByDate.get(addDays(weekStart, j)),
-        );
-        return {
-          weekStart,
-          minutes: toMinutes(sum(weekDays, (d) => d?.seconds ?? 0)),
-          pagesRead: sum(weekDays, (d) => d?.pagesRead ?? 0),
-          sessions: sum(weekDays, (d) => d?.sessions ?? 0),
-        };
-      });
+      const weekly = weeklyTotals(days, from, weeks);
       const secondsByHour = new Map(hours.map((h) => [h.hour, h.seconds]));
 
       return c.json({
@@ -179,41 +180,6 @@ function timeZoneSchema() {
   return z.string().max(64).default("UTC").refine(isTimeZone, { message: "Unknown time zone" });
 }
 
-function isTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Today's date (`YYYY-MM-DD`) in the zone. */
-function localDate(tz: string, at = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(at);
-}
-
-function mondayOf(date: string): string {
-  return addDays(date, -daysAfterMonday(date));
-}
-
-function daysAfterMonday(date: string): number {
-  return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
-}
-
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-type DayTotal = { date: string; seconds: number; pagesRead: number; sessions: number };
-
 /** Reading per local day (by session start), oldest first, over all time. */
 async function dailyTotals(userId: string, tz: string): Promise<DayTotal[]> {
   return db
@@ -227,46 +193,6 @@ async function dailyTotals(userId: string, tz: string): Promise<DayTotal[]> {
     .where(eq(readingSessions.userId, userId))
     .groupBy(sql`1`)
     .orderBy(sql`1`);
-}
-
-/** The last `count` days up to and including `today`, oldest first, with minutes read. */
-function calendarDays(days: DayTotal[], today: string, count: number) {
-  const seconds = new Map(days.map((d) => [d.date, d.seconds]));
-  return Array.from({ length: count }, (_, i) => {
-    const date = addDays(today, i - count + 1);
-    return { date, minutes: toMinutes(seconds.get(date) ?? 0) };
-  });
-}
-
-/** A day counts toward a streak once it has this much reading. */
-const STREAK_DAY_SECONDS = 60;
-
-/**
- * Consecutive reading days. The current streak counts back from today, or
- * from yesterday when nothing has been read yet today (it isn't broken yet).
- */
-function streaks(days: DayTotal[], today: string) {
-  const read = days.filter((d) => d.seconds >= STREAK_DAY_SECONDS).map((d) => d.date);
-  const readDays = new Set(read);
-  const readToday = readDays.has(today);
-
-  let current = 0;
-  for (
-    let day = readToday ? today : addDays(today, -1);
-    readDays.has(day);
-    day = addDays(day, -1)
-  ) {
-    current++;
-  }
-
-  let best = 0;
-  let run = 0;
-  read.forEach((date, i) => {
-    run = i > 0 && addDays(read[i - 1]!, 1) === date ? run + 1 : 1;
-    best = Math.max(best, run);
-  });
-
-  return { current, best, readToday };
 }
 
 /**
@@ -323,12 +249,4 @@ async function wordsLeftInSection(documentId: string, userId: string): Promise<n
       ),
     );
   return row?.words ?? 0;
-}
-
-function sum<T>(items: T[], value: (item: T) => number): number {
-  return items.reduce((total, item) => total + value(item), 0);
-}
-
-function toMinutes(seconds: number): number {
-  return Math.round(seconds / 60);
 }

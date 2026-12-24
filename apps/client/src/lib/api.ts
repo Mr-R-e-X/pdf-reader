@@ -1,4 +1,7 @@
-export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+import { IS_DESKTOP } from "./platform.ts";
+
+export const API_URL =
+  import.meta.env.VITE_API_URL ?? (IS_DESKTOP ? "margin://app" : "http://localhost:3000");
 
 export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
@@ -27,6 +30,17 @@ export type LibraryItem = {
   hasThumbnail?: boolean;
   /** Cover color picked by the reader ("#rrggbb"); null = automatic. */
   coverColor?: string | null;
+  /** Library folder (desktop app only); null = not in a folder. */
+  folderId?: string | null;
+};
+
+/** A library folder (desktop app only). Flat: each PDF is in at most one. */
+export type Folder = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  documentCount: number;
 };
 
 export type DocumentStatus =
@@ -39,7 +53,9 @@ export type TextMark = { from: number; to: number; style: "bold" | "italic" | "c
 
 export type ReadingBlock = {
   seq: number;
-  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption";
+  /** "entry": one line of an index or table of contents. */
+  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption" | "entry";
+  /** Heading level, or how deep an entry is nested. */
   level: 1 | 2 | 3 | null;
   /** Code keeps "\n" and indentation; figures have "". */
   text: string;
@@ -132,10 +148,42 @@ export function fetchLibrary(signal?: AbortSignal) {
   return request<{ items: LibraryItem[] }>("", { signal });
 }
 
-export async function uploadDocument(file: File): Promise<{ id: string }> {
+/** Add a PDF; on desktop it can go straight into a folder. */
+export async function uploadDocument(
+  file: File,
+  options: { folderId?: string | null } = {},
+): Promise<{ id: string }> {
   const body = new FormData();
   body.append("file", file);
+  if (options.folderId) body.append("folderId", options.folderId);
   return request("", { method: "POST", body });
+}
+
+/** Put a document in a folder, or take it out (null). Desktop app only. */
+export function moveToFolder(id: string, folderId: string | null) {
+  return request<{ id: string; folderId: string | null }>(
+    `/${enc(id)}/folder`,
+    json("PUT", { folderId }),
+  );
+}
+
+// ---- Library folders (desktop app only) ----
+
+export function fetchFolders(signal?: AbortSignal) {
+  return apiRequest<{ folders: Folder[] }>("/api/folders", { signal });
+}
+
+export function createFolder(name: string) {
+  return apiRequest<Folder>("/api/folders", json("POST", { name }));
+}
+
+export function renameFolder(id: string, name: string) {
+  return apiRequest<Folder>(`/api/folders/${enc(id)}`, json("PATCH", { name }));
+}
+
+/** Delete a folder; its PDFs stay in the library. */
+export function deleteFolder(id: string) {
+  return apiRequest<void>(`/api/folders/${enc(id)}`, { method: "DELETE" });
 }
 
 /** Set the library cover color ("#rrggbb"), or null for the automatic cover. */

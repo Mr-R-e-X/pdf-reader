@@ -3,6 +3,7 @@ import { and, asc, eq, gte, ilike, lte, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { countPdfPages } from "@pdf-reader/pdf-reader";
+import { searchBlocks } from "@pdf-reader/shared";
 import { getRun } from "workflow/api";
 import { z } from "zod";
 import { db } from "#db/client";
@@ -305,35 +306,7 @@ export const documentsRouter = new Hono<AuthEnv>()
         )
         .orderBy(asc(documentBlocks.seq));
 
-      const needle = q.toLowerCase();
-      const results: Array<{
-        seq: number;
-        offset: number;
-        page: number;
-        before: string;
-        match: string;
-        after: string;
-      }> = [];
-      for (const row of rows) {
-        const haystack = row.text.toLowerCase();
-        for (
-          let at = haystack.indexOf(needle);
-          at !== -1;
-          at = haystack.indexOf(needle, at + needle.length)
-        ) {
-          results.push({
-            seq: row.seq,
-            offset: at,
-            page: row.pageStart,
-            before: row.text.slice(Math.max(0, at - 48), at),
-            match: row.text.slice(at, at + needle.length),
-            after: row.text.slice(at + needle.length, at + needle.length + 64),
-          });
-          if (results.length >= limit) break;
-        }
-        if (results.length >= limit) break;
-      }
-      return c.json({ results, truncated: results.length >= limit });
+      return c.json(searchBlocks(rows, q, limit));
     },
   )
   .get(

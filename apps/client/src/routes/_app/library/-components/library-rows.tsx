@@ -5,15 +5,17 @@ import ProgressRing from "@/components/progress-ring";
 import { thumbnailUrl, type LibraryItem } from "@/lib/api";
 import { documentTitle, readingState } from "@/lib/library";
 import DocumentActions from "./document-actions";
+import { documentDragProps } from "./library-folders";
 
 type LibraryRowsProps = {
   items: LibraryItem[];
+  emptyText: string;
 };
 
 /** Minimal list view: one line per document, actions on hover. */
-export default function LibraryRows({ items }: LibraryRowsProps) {
+export default function LibraryRows({ items, emptyText }: LibraryRowsProps) {
   if (items.length === 0) {
-    return <p className="text-fg-muted">Your library is empty. Add a PDF to start reading.</p>;
+    return <p className="text-fg-muted">{emptyText}</p>;
   }
   return (
     <ul className="border-t border-border">
@@ -56,7 +58,10 @@ function LibraryRow({ item }: LibraryRowProps) {
   );
 
   return (
-    <li className="group flex items-center gap-4 border-b border-border py-3">
+    <li
+      className="group flex items-center gap-4 border-b border-border py-3"
+      {...documentDragProps(item.id)}
+    >
       {ready ? (
         <Link
           to="/read/$documentId"

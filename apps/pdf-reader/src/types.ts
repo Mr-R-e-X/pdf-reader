@@ -73,8 +73,11 @@ export type PageFigure = {
 
 /** A block on one page, in reading order (see `layoutPage`). */
 export type PageBlock = {
-  /** "code": monospace lines, text keeps line breaks and indentation. */
-  kind: "text" | "code" | "figure";
+  /**
+   * "code": monospace lines, text keeps line breaks and indentation.
+   * "entry": one entry of an index or table of contents.
+   */
+  kind: "text" | "code" | "figure" | "entry";
   text: string;
   marks: TextMark[];
   bbox: BBox;
@@ -88,14 +91,18 @@ export type PageBlock = {
   zone: "header" | "body" | "footer";
   /** For figure blocks: index into the page's `figures`. */
   figureIndex?: number;
+  /** For entry blocks: nesting depth. */
+  level?: 1 | 2 | 3;
+  /** Left edges (PDF points): the text column, the first line and the second line. */
+  indent?: { column: number; first: number; hanging?: number };
 };
 
 /** A block of the whole document, ready for a reflowable reader. */
 export type ReadingBlock = {
   /** Position in the document; stable anchor for bookmarks/highlights. */
   seq: number;
-  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption";
-  /** Heading level, 1 (largest) to 3. */
+  kind: "heading" | "paragraph" | "list-item" | "code" | "figure" | "caption" | "entry";
+  /** Heading level, 1 (largest) to 3; for index/contents entries, nesting depth. */
   level?: 1 | 2 | 3;
   /** Plain text; code keeps "\n" and indentation; figures have "". */
   text: string;

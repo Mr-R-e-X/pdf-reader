@@ -12,11 +12,25 @@
     "test": "vp run -r test",
     "db:generate": "bun run --filter @pdf-reader/server db:generate",
     "db:migrate": "bun run --filter @pdf-reader/server db:migrate",
-    "workflow:setup": "vp -C apps/server run workflow:setup"
+    "workflow:setup": "vp -C apps/server run workflow:setup",
+    "desktop:dev": "bun run --cwd apps/desktop electron:dev",
+    "desktop:build:mac": "bun run --cwd apps/desktop package:mac",
+    "desktop:build:win": "bun run --cwd apps/desktop package:win",
+    "desktop:build:linux": "bun run --cwd apps/desktop package:linux",
+    "desktop:build:deb": "bun run --cwd apps/desktop package:deb",
+    "desktop:build:arch": "bun run --cwd apps/desktop package:arch",
+    "desktop:install:mac": "bun run --cwd apps/desktop install-app:mac",
+    "desktop:install:win": "bun run --cwd apps/desktop install-app:win",
+    "desktop:install:linux": "bun run --cwd apps/desktop install-app:linux",
+    "desktop:install:deb": "bun run --cwd apps/desktop install-app:deb",
+    "desktop:install:arch": "bun run --cwd apps/desktop install-app:arch"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
     "vite-plus": "1.9.0"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": [
+    "electron"
+  ]
 }

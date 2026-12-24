@@ -1,0 +1,44 @@
+appId: app.margin.desktop
+productName: Margin
+executableName: margin
+artifactName: ${productName}-${version}-${arch}.${ext}
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+extraResources:
+  # The client's desktop build (bun run --cwd ../client build:desktop).
+  - from: ../client/dist-desktop/client
+    to: renderer
+asarUnpack:
+  # Native canvas binding and pdf.js's worker are loaded from disk.
+  - node_modules/@napi-rs/**
+  - node_modules/pdfjs-dist/**
+linux:
+  target: [AppImage, deb, pacman]
+  maintainer: Margin
+  # Window ↔ launcher entry (WM_CLASS).
+  syncDesktopName: true
+  category: Office
+  mimeTypes: [application/pdf]
+pacman:
+  # Lowercase: pacman refuses capitals in package names.
+  packageName: margin
+  # electron-builder's defaults name packages Arch has dropped (http-parser).
+  depends:
+    - gtk3
+    - nss
+    - alsa-lib
+    - libxss
+    - libxtst
+    - libnotify
+    - xdg-utils
+    - at-spi2-core
+    - util-linux-libs
+    - libsecret
+mac:
+  target: dmg
+  category: public.app-category.productivity
+win:
+  target: nsis

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-desktop/
+apps/desktop/release/
 .output/
 .vinxi/
 .tanstack/
@@ -10,6 +12,8 @@ apps/server/build/
 .env
 .env.*
 !.env.example
+# Build settings for the desktop app (no secrets).
+!apps/client/.env.desktop
 fixtures/generated/
 apps/*/fixtures/generated/
 *.tsbuildinfo

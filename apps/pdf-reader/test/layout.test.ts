@@ -1,6 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { assembleBlocks, parsePdf, shutdownPool, type ReadingBlock } from "../src/index.ts";
+import {
+  assembleBlocks,
+  layoutPage,
+  parsePdf,
+  shutdownPool,
+  type PageBlock,
+  type ReadingBlock,
+} from "../src/index.ts";
 
 afterAll(() => shutdownPool());
 
@@ -290,5 +297,252 @@ describe("columns with different font sizes", () => {
     // The listing is one block, nothing interleaved.
     expect(blocks.filter((b) => b.kind === "code")).toHaveLength(1);
     expect(blocks[codeBlock]!.text.split("\n")).toHaveLength(40);
+  });
+});
+
+describe("books", () => {
+  // Helvetica can't encode U+2010, so tests that need it work on page blocks.
+  const pageOf = (pageNumber: number, texts: Array<Partial<PageBlock> & { text: string }>) => ({
+    pageNumber,
+    blocks: texts.map((b, i): PageBlock => ({
+      kind: "text",
+      marks: [],
+      bbox: { left: 72, right: 400, top: 80 + 40 * i, bottom: 100 + 40 * i },
+      fontSize: 10,
+      weight: 400,
+      italic: false,
+      lineCount: 1,
+      listItem: false,
+      zone: "body",
+      ...b,
+    })),
+  });
+
+  /** Lay out lines given as [text, x, top, size?], without going through a PDF. */
+  const layout = (lines: Array<[text: string, x: number, top: number, size?: number]>) =>
+    layoutPage({
+      width: 500,
+      height: 660,
+      lines: [],
+      runs: lines.map(([text, x, top, size = 10]) => {
+        const box = { left: x, right: x + text.length * size * 0.45, top, bottom: top + size };
+        return {
+          text,
+          bbox: box,
+          quad: [
+            { x: box.left, y: box.bottom },
+            { x: box.right, y: box.bottom },
+            { x: box.right, y: box.top },
+            { x: box.left, y: box.top },
+          ],
+          baseline: { x, y: top + 0.8 * size },
+          fontName: "Minion",
+          fontSize: size,
+          weight: 400,
+          italic: false,
+          styleKnown: true,
+          direction: "ltr",
+          angleDeg: 0,
+          hasEol: false,
+        };
+      }),
+    });
+  const texts = (blocks: PageBlock[]) => blocks.map((b) => b.text);
+
+  test("a two-column index is one entry per line, title first", () => {
+    const blocks = layout([
+      ["Index", 400, 60, 25],
+      ["ABA problem, 225", 72, 212],
+      ["anti-entropy", 72, 224],
+      ["digest reads, 246", 84, 236],
+      ["overview and use of, 21,", 84, 248],
+      ["165", 108, 260],
+      ["CAP (consistency and", 72, 272],
+      ["tolerance), 216-219", 96, 284],
+      ["processing in hybrids", 72, 296],
+      ["(HTAP), 8", 96, 308],
+      ["atomicity, 79, 218", 260, 212],
+      ["B-Trees", 260, 224],
+      ["hierarchy, 35", 272, 236],
+      ["separator keys in, 36", 272, 248],
+      ["preface topics, xiii", 260, 260],
+      ["bit rot, 181", 260, 272],
+      ["Bitcask, 153, 165", 260, 284],
+      ["(see also storage)", 272, 296],
+    ]);
+    expect(texts(blocks)).toEqual([
+      "Index",
+      "ABA problem, 225",
+      "anti-entropy",
+      "digest reads, 246",
+      "overview and use of, 21, 165",
+      "CAP (consistency and tolerance), 216-219",
+      "processing in hybrids (HTAP), 8",
+      "atomicity, 79, 218",
+      "B-Trees",
+      "hierarchy, 35",
+      "separator keys in, 36",
+      "preface topics, xiii",
+      "bit rot, 181",
+      "Bitcask, 153, 165",
+      "(see also storage)",
+    ]);
+    expect(blocks[0]!.kind).toBe("text");
+    expect(blocks.slice(1).every((b) => b.kind === "entry")).toBe(true);
+    expect(blocks.find((b) => b.text.startsWith("digest"))!.level).toBe(2);
+    expect(blocks.find((b) => b.text.startsWith("atomicity"))!.level).toBe(1);
+  });
+
+  test("contents entries drop their dot leaders", () => {
+    const blocks = layout([
+      ["Preface. . . . . . . . . . . . . xiii", 72, 80, 12],
+      ["1. Introduction. . . . . . . . . . . 7", 72, 100, 12],
+      ["Architecture 8", 91, 114],
+      ["Row-Oriented Layout 13", 100, 126],
+      ["Summary 22", 91, 138],
+      ["2. B-Tree Basics. . . . . . . . . . 25", 72, 158, 12],
+    ]);
+    expect(blocks.map((b) => [b.kind, b.level, b.text])).toEqual([
+      ["entry", 1, "Preface xiii"],
+      ["entry", 1, "1. Introduction 7"],
+      ["entry", 2, "Architecture 8"],
+      ["entry", 3, "Row-Oriented Layout 13"],
+      ["entry", 2, "Summary 22"],
+      ["entry", 1, "2. B-Tree Basics 25"],
+    ]);
+  });
+
+  test("tells line-break hyphens from real ones", () => {
+    const [block] = layout([
+      ["The organiza\u2010", 72, 100],
+      ["tion of a log-", 72, 112],
+      ["structured store, column- ", 72, 124],
+      ["and row-oriented, is at https://", 72, 136],
+      ["doi.org/10.1/some-", 72, 148],
+      ["long-name and Addison-", 72, 160],
+      ["Wesley", 72, 172],
+    ]);
+    expect(block!.text).toBe(
+      "The organization of a log-structured store, column- and row-oriented, is at " +
+        "https://doi.org/10.1/some-long-name and Addison-Wesley",
+    );
+  });
+
+  test("an author's initial doesn't start a new list item", () => {
+    const blocks = layout([
+      ["1. [AAA] Chamberlin, Donald D., Raymond Lorie, James", 72, 100],
+      ["W. Mehl, and others. 1981. A history of System R.", 90, 112],
+      ["2. [BBB] Graefe, Goetz. 2007. Hierarchical locking.", 72, 124],
+    ]);
+    expect(blocks.map((b) => b.listItem)).toEqual([true, true]);
+    expect(blocks[0]!.text).toContain("James W. Mehl");
+  });
+
+  test("list items continue on the next page at their hanging indent", () => {
+    const item = { listItem: true, indent: { column: 72, first: 72, hanging: 90 } };
+    const blocks = assembleBlocks([
+      pageOf(1, [{ text: "8. A Failure Detector.”", ...item }]),
+      pageOf(2, [
+        { text: "In Distributed Algorithms, 126.", indent: { column: 72, first: 90 } },
+        { text: "9. Another.", ...item },
+        { text: "A new paragraph.", indent: { column: 72, first: 72 } },
+      ]),
+    ]);
+    expect(blocks.map((b) => b.text)).toEqual([
+      "8. A Failure Detector.” In Distributed Algorithms, 126.",
+      "9. Another.",
+      "A new paragraph.",
+    ]);
+    expect(blocks[0]).toMatchObject({ kind: "list-item", pageStart: 1, pageEnd: 2 });
+  });
+
+  test("a paragraph continues past a footnote at the bottom of the page", () => {
+    const body = "Ordinary text that sets the size of the body of this book. ".repeat(4);
+    const blocks = assembleBlocks([
+      pageOf(1, [
+        { text: `${body}It helps under\u2010` },
+        { text: "1 The agreement is a commitment.", fontSize: 8 },
+      ]),
+      pageOf(2, [{ text: "standing the system." }, { text: "Next paragraph." }]),
+    ]);
+    expect(blocks.map((b) => b.text)).toEqual([
+      `${body}It helps understanding the system.`,
+      "1 The agreement is a commitment.",
+      "Next paragraph.",
+    ]);
+    expect(blocks[0]!.pageEnd).toBe(2);
+  });
+
+  test("drops running footers that change with the section but carry the page number", () => {
+    const footer = { zone: "footer" as const, fontSize: 9 };
+    const pages = [
+      "vi | Preface",
+      "Preface | vii",
+      "viii | Preface",
+      "1 | Chapter 1: Trees",
+      "Lookups | 2",
+      "3 | Chapter 1: Trees",
+      "Released in 1999", // not a page number
+    ].map((text, i) => pageOf(i + 7, [{ text: `Body text ${i}.` }, { ...footer, text }]));
+    const out = assembleBlocks(pages).map((b) => b.text);
+    expect(out.filter((t) => !t.startsWith("Body"))).toEqual(["Released in 1999"]);
+  });
+
+  test("heading levels follow the recurring sizes, and labels join their title", () => {
+    const heading = (text: string, fontSize: number) => ({ text, fontSize, weight: 700 });
+    const chapters = [1, 2, 3].map((n) =>
+      pageOf(n + 1, [
+        heading(`CHAPTER ${n}`, 17),
+        heading(`Title ${n}`, 25),
+        heading(`Section ${n}`, 19),
+        heading(`Topic ${n}`, 16),
+        { text: "Plain body text for the chapter, long enough to set the body size." },
+      ]),
+    );
+    const blocks = assembleBlocks([
+      pageOf(1, [heading("The Book", 40), heading("A Subtitle", 30)]),
+      ...chapters,
+    ]);
+    const levels = blocks.filter((b) => b.kind === "heading").map((b) => [b.text, b.level]);
+    expect(levels.slice(0, 5)).toEqual([
+      ["The Book", 1],
+      ["A Subtitle", 1],
+      ["Chapter 1: Title 1", 1],
+      ["Section 1", 2],
+      ["Topic 1", 3],
+    ]);
+  });
+
+  test("a sentence about a figure isn't its caption", () => {
+    const kinds = assembleBlocks([
+      pageOf(1, [
+        { text: "Figure 11-3. Linearizability" },
+        { text: "Figure 11-3 shows that operations take time." },
+        { text: "Figure 2.1 Overview" },
+      ]),
+    ]).map((b) => b.kind);
+    expect(kinds).toEqual(["caption", "paragraph", "caption"]);
+  });
+
+  test("a tip box beside an icon stays text", async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.TimesRoman);
+    const page = pdf.addPage([504, 661]);
+    const at = (text: string, x: number, top: number, size: number) =>
+      page.drawText(text, { x, y: 661 - top, size, font });
+    for (let i = 0; i < 6; i++)
+      at("Ordinary body text runs along the full width of the page here.", 72, 80 + i * 13, 10.5);
+    for (let i = 0; i < 4; i++)
+      page.drawRectangle({ x: 85 + i * 9, y: 440, width: 8, height: 40, color: rgb(0, 0.5, 0.4) });
+    const tip = [
+      "To protect a system from failures and treat them well,",
+      "circuit breakers can be used to interrupt the flow of",
+      "requests to a service that is failing, giving it time",
+      "to recover, and handling failing calls gracefully.",
+    ];
+    tip.forEach((t, i) => at(t, 137, 190 + i * 12, 9.6));
+    const blocks = await blocksOf(await pdf.save());
+    expect(blocks.some((b) => b.kind === "figure")).toBe(false);
+    expect(blocks.some((b) => b.text === tip.join(" "))).toBe(true);
   });
 });

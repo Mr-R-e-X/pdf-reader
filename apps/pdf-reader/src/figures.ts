@@ -8,6 +8,10 @@ const RENDER_SCALE = 2;
 const SMALL_FIGURE_WIDTH = 300;
 const SMALL_FIGURE_SCALE = 4;
 const PAD = 4;
+/** Icons marking tips and warnings are at most this big (PDF points). */
+const ICON_SIZE = 80;
+/** Characters on one line that make it a sentence rather than a label. */
+const PROSE_LENGTH = 40;
 
 type Graphic = BBox & { image: boolean };
 
@@ -57,19 +61,33 @@ export async function findFigureRegions(
   });
 
   const bodySize = mostCommonSize(text);
+  const prose = proseText(text);
   const regions: BBox[] = [];
   for (const cluster of clusterBoxes(usable, 8)) {
     if (!looksLikeFigure(cluster)) continue;
     const drawing = cluster.map((g) => g as BBox).reduce(unionBBox);
     if (width(drawing) < 40 || height(drawing) < 30) continue;
 
+    // The icon of a tip or warning box: decoration beside text, not a figure.
+    if (width(drawing) < ICON_SIZE && height(drawing) < ICON_SIZE) {
+      const beside = [...prose].filter(
+        (t) =>
+          center(t.bbox).y >= drawing.top &&
+          center(t.bbox).y <= drawing.bottom &&
+          t.bbox.left >= drawing.right &&
+          t.bbox.left <= drawing.right + ICON_SIZE / 2,
+      );
+      if (beside.length >= 2) continue;
+    }
+
     // Labels inside or just outside the drawing (axis titles, legends) belong
-    // to it; captions ("Figure 1: …") stay text so they remain readable.
+    // to it; captions ("Figure 1: …") and full lines of prose stay text.
     let region = drawing;
     for (const t of text) {
       if (CAPTION_START.test(t.text.trim())) continue;
       const inside = contains(expand(drawing, 2), center(t.bbox));
-      const nearSmall = intersects(t.bbox, expand(drawing, 14)) && t.fontSize < 0.95 * bodySize;
+      const nearSmall =
+        !prose.has(t) && intersects(t.bbox, expand(drawing, 14)) && t.fontSize < 0.95 * bodySize;
       if (inside || nearSmall) region = unionBBox(region, t.bbox);
     }
     // Some PDFs frame figure and caption together: cut the caption off.
@@ -86,7 +104,7 @@ export async function findFigureRegions(
     // still text: keep it readable and selectable.
     const inside = text.filter((t) => contains(region, center(t.bbox)));
     const proseLines = inside.filter(
-      (t) => t.text.length >= 40 && Math.abs(t.fontSize - bodySize) <= 0.1 * bodySize,
+      (t) => t.text.length >= PROSE_LENGTH && Math.abs(t.fontSize - bodySize) <= 0.1 * bodySize,
     );
     if (proseLines.length >= 6) continue;
     if (width(region) * height(region) > 0.85 * pageArea) continue;
@@ -251,6 +269,38 @@ function mergeOverlapping(regions: BBox[]): BBox[] {
     }
   }
   return result.sort((a, b) => a.top - b.top || a.left - b.left);
+}
+
+type Text = { bbox: BBox; fontSize: number; text: string };
+
+/** Text on lines long enough to be sentences (a line may be split into several runs). */
+function proseText<T extends Text>(text: T[]): Set<T> {
+  const sorted = text
+    .filter((t) => t.text.trim())
+    .sort((a, b) => a.bbox.bottom - b.bbox.bottom || a.bbox.left - b.bbox.left);
+  const prose = new Set<T>();
+  const used = new Set<T>();
+  sorted.forEach((first, i) => {
+    if (used.has(first)) return;
+    const row = sorted
+      .slice(i)
+      .filter((t) => Math.abs(t.bbox.bottom - first.bbox.bottom) < 0.3 * first.fontSize)
+      .sort((a, b) => a.bbox.left - b.bbox.left);
+    let line: T[] = [];
+    const flush = () => {
+      if (line.reduce((n, t) => n + t.text.length, 0) >= PROSE_LENGTH)
+        for (const t of line) prose.add(t);
+      line = [];
+    };
+    for (const t of row) {
+      used.add(t);
+      const prev = line[line.length - 1];
+      if (prev && t.bbox.left - prev.bbox.right > t.fontSize) flush();
+      line.push(t);
+    }
+    flush();
+  });
+  return prose;
 }
 
 function mostCommonSize(text: Array<{ fontSize: number; text: string }>): number {

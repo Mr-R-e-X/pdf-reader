@@ -1,0 +1,47 @@
+{
+  "name": "@pdf-reader/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Margin for desktop: a quiet place to read, with your library on this computer.",
+  "homepage": "https://github.com/Mr-R-e-X/pdf-reader",
+  "author": "Margin",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "electron:dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "start": "bun scripts/build.ts && bun scripts/start.ts",
+    "package": "bun scripts/package.ts",
+    "package:mac": "bun scripts/package.ts mac",
+    "package:win": "bun scripts/package.ts win",
+    "package:linux": "bun scripts/package.ts linux",
+    "package:deb": "bun scripts/package.ts deb",
+    "package:arch": "bun scripts/package.ts arch",
+    "package:all-linux": "bun scripts/package.ts all-linux",
+    "install-app": "bun scripts/install.ts",
+    "install-app:mac": "bun scripts/install.ts mac",
+    "install-app:win": "bun scripts/install.ts win",
+    "install-app:linux": "bun scripts/install.ts linux",
+    "install-app:deb": "bun scripts/install.ts deb",
+    "install-app:arch": "bun scripts/install.ts arch",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "pdfjs-dist": "^5.4.296"
+  },
+  "devDependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "@pdf-reader/pdf-reader": "workspace:*",
+    "@pdf-reader/shared": "workspace:*",
+    "@types/bun": "1.4.5",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "hono": "^4.9.6",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  },
+  "desktopName": "margin.desktop",
+  "productName": "Margin"
+}

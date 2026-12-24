@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { IS_DESKTOP } from "@/lib/platform";
 import { myAccessQuery } from "@/queries/access";
 import AccessStatus from "./-components/access-status";
 import RequestForm from "./-components/request-form";
@@ -10,6 +11,10 @@ import RequestForm from "./-components/request-form";
 /** Invite-only gate: signed in with Google, but not on the allowlist (yet). */
 export const Route = createFileRoute("/access/")({
   ssr: false,
+  // The desktop app has no allowlist.
+  beforeLoad: () => {
+    if (IS_DESKTOP) throw redirect({ to: "/", replace: true });
+  },
   head: () => ({ meta: [{ title: "Request access · Margin" }] }),
   component: AccessPage,
 });

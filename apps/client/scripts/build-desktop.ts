@@ -5,9 +5,12 @@
  * the build runs there and is then moved aside (leaving `dist/` to the web).
  */
 import { rmSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
-rmSync(`${root}/dist`, { recursive: true, force: true });
+// fileURLToPath, not .pathname: that stays percent-encoded (spaces become %20).
+const root = fileURLToPath(new URL("..", import.meta.url));
+rmSync(join(root, "dist"), { recursive: true, force: true });
 // Bun loads `.env` (the web's API URL) into this process; variables already
 // in the environment would win over `.env.desktop`, so leave them out.
 const env = Object.fromEntries(
@@ -19,6 +22,6 @@ const build = Bun.spawnSync(["bunx", "vite", "build", "--mode", "desktop"], {
   stdio: ["inherit", "inherit", "inherit"],
 });
 if (build.exitCode !== 0) process.exit(build.exitCode ?? 1);
-rmSync(`${root}/dist-desktop`, { recursive: true, force: true });
-renameSync(`${root}/dist`, `${root}/dist-desktop`);
+rmSync(join(root, "dist-desktop"), { recursive: true, force: true });
+renameSync(join(root, "dist"), join(root, "dist-desktop"));
 console.log("Desktop build: dist-desktop/client");

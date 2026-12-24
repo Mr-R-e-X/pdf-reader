@@ -120,18 +120,19 @@ function LocalAccountMenu() {
             <span className="font-serif text-base leading-5 font-normal text-fg">
               On this computer
             </span>
-            <span className="text-xs leading-4 font-normal text-fg-muted">
+            <span className="text-xs leading-4 font-normal text-fg-secondary">
               Your library, notes and reading stats are saved locally.
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
-        <DropdownMenuItem disabled className={ITEM}>
+        {/* Status, not an action: a plain row, so it isn't dimmed or skipped like a disabled item. */}
+        <div className="flex items-center gap-3 px-2.5 py-1 text-sm text-fg-secondary select-none [&_svg]:size-4 [&_svg]:text-fg-muted">
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
             <Cloud />
           </span>
           Cloud save
-          <span className="ml-auto text-xs text-fg-muted">Coming soon</span>
-        </DropdownMenuItem>
+          <span className="ml-auto text-xs text-fg-secondary">Coming soon</span>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

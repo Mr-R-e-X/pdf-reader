@@ -474,11 +474,11 @@ export function createLocalApi({ db, pdfDir, enqueue, devOrigin }: LocalApiOptio
         const { id: docId } = c.req.valid("param");
         const { q, limit } = c.req.valid("query");
         if (!documentExists(db, docId)) return c.json({ error: "Not found" }, 404);
-        // instr(lower()) narrows the rows; searchBlocks finds every match in them.
+        // instr(js_lower()) narrows the rows; searchBlocks finds every match in them.
         const rows = all<{ seq: number; text: string; pageStart: number }>(
           db,
           `SELECT seq, text, page_start AS pageStart FROM document_blocks
-           WHERE document_id = ? AND kind != 'figure' AND instr(lower(text), lower(?)) > 0
+           WHERE document_id = ? AND kind != 'figure' AND instr(js_lower(text), js_lower(?)) > 0
            ORDER BY seq`,
           docId,
           q,

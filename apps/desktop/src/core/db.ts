@@ -161,6 +161,10 @@ export function openDatabase(path: string): Db {
   // The parser's save transaction can hold the write lock for a moment.
   db.exec("PRAGMA busy_timeout = 15000");
   db.exec("PRAGMA synchronous = NORMAL");
+  // SQLite's lower() folds ASCII only; search must fold like searchBlocks does.
+  db.function("js_lower", { deterministic: true }, (text) =>
+    typeof text === "string" ? text.toLowerCase() : text,
+  );
   migrate(db);
   return db;
 }

@@ -78,7 +78,10 @@ export async function processUpload(
       if (!get(db, "SELECT 1 FROM document_uploads WHERE id = ?", uploadId)) return false;
       const now = nowIso();
       const before = parsed ? readTextIndex(db, uploadId) : null;
-      for (const table of ["document_blocks", "document_figures", "document_thumbnails"]) {
+      // Keep the old thumbnail unless there's a new one to replace it.
+      const stale = ["document_blocks", "document_figures"];
+      if (thumbnail) stale.push("document_thumbnails");
+      for (const table of stale) {
         run(db, `DELETE FROM ${table} WHERE document_id = ?`, uploadId);
       }
       run(

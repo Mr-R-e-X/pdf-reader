@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-desktop/
+dist-mobile/
 apps/desktop/release/
 .output/
 .vinxi/
@@ -12,8 +13,20 @@ apps/server/build/
 .env
 .env.*
 !.env.example
-# Build settings for the desktop app (no secrets).
+# Build settings for the desktop and phone apps (no secrets).
 !apps/client/.env.desktop
+!apps/client/.env.mobile
 fixtures/generated/
 apps/*/fixtures/generated/
 *.tsbuildinfo
+# Phone app: generated native projects, build outputs, local signing key.
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/build/
+apps/mobile/release/
+apps/mobile/credentials/
+apps/mobile/.expo/
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/android/.gradle/
+apps/mobile/assets/renderer.zip
+apps/mobile/assets/renderer.json

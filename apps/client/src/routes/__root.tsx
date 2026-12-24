@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 
 import { Toaster } from "@/components/ui/sonner";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 // Bundled faces for the desktop app (offline); the web uses Google Fonts.
 import desktopFontsCss from "../styles/fonts/desktop.css?url";
 import appCss from "../styles.css?url";
@@ -29,7 +29,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Margin" },
     ],
     links: [
-      ...(IS_DESKTOP
+      ...(IS_LOCAL
         ? [{ rel: "stylesheet", href: desktopFontsCss }]
         : [
             { rel: "preconnect", href: "https://fonts.googleapis.com" },

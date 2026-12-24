@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLocalApi, pdfPathFor } from "../src/core/api.ts";
 import { nowIso, openDatabase, run, type Db } from "../src/core/db.ts";
+import { createRemote } from "@pdf-reader/local-core";
+import { createNodePlatform } from "../src/core/node-platform.ts";
 import { createShareServer, lanAddresses, shareUrl } from "../src/core/share.ts";
 
 const PUBLIC_ID = "00000000-0000-4000-8000-000000000001";
@@ -18,10 +21,11 @@ function addUpload(id: string, filename: string, isPrivate: boolean) {
   run(
     db,
     `INSERT INTO document_uploads (id, filename, size_bytes, content_hash, is_private, created_at, updated_at)
-     VALUES (?, ?, ?, 'hash', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     id,
     filename,
     PDF.byteLength,
+    createHash("sha256").update(PDF).digest("hex"),
     isPrivate ? 1 : 0,
     now,
     now,
@@ -114,6 +118,136 @@ describe("share server", () => {
     expect(await (await api.request("http://app/api/share")).json()).toEqual({ active: false });
   });
 });
+
+describe("sending and receiving", () => {
+  const PDF2 = new TextEncoder().encode("%PDF-1.7 another pretend pdf");
+
+  test("a phone sends a PDF; sending it again is a duplicate", async () => {
+    const queued: string[] = [];
+    const server = createShareServer({
+      db,
+      pdfDir,
+      deviceName: "Test PC",
+      addresses: () => ["127.0.0.1"],
+      enqueue: (id) => queued.push(id),
+    });
+    const status = await server.start();
+    if (!status.active || !status.url) throw new Error("expected an active share");
+    const token = new URL(status.url).searchParams.get("token")!;
+    const base = `http://127.0.0.1:${status.port}`;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/pdf",
+      "X-Filename": encodeURIComponent("Café notes.pdf"),
+    };
+
+    const info = await (await fetch(`${base}/v1/info?token=${token}`)).json();
+    expect(info).toMatchObject({ accepts: ["upload"], platform: "desktop" });
+
+    expect(
+      (
+        await fetch(`${base}/v1/documents`, {
+          method: "POST",
+          body: PDF2,
+          headers: { ...headers, Authorization: "Bearer nope" },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`${base}/v1/documents`, {
+          method: "POST",
+          body: new TextEncoder().encode("nope"),
+          headers,
+        })
+      ).status,
+    ).toBe(415);
+
+    const first = await fetch(`${base}/v1/documents`, { method: "POST", body: PDF2, headers });
+    expect(first.status).toBe(201);
+    const { id, duplicate } = (await first.json()) as { id: string; duplicate: boolean };
+    expect(duplicate).toBe(false);
+    expect(queued).toEqual([id]);
+    expect(await server.status()).toMatchObject({ received: 1 });
+
+    const again = await fetch(`${base}/v1/documents`, { method: "POST", body: PDF2, headers });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ id, duplicate: true });
+    expect(queued).toEqual([id]);
+
+    const row = db
+      .prepare("SELECT filename, size_bytes AS size FROM document_uploads WHERE id = ?")
+      .get(id);
+    expect(row).toEqual({ filename: "Café notes.pdf", size: PDF2.byteLength });
+    await server.stop();
+  });
+
+  test("another library connects, receives and sends back", async () => {
+    const server = createShareServer({
+      db,
+      pdfDir,
+      deviceName: "Test PC",
+      addresses: () => ["10.255.255.1", "127.0.0.1"], // the first can't be reached
+      enqueue: () => {},
+    });
+    const status = await server.start();
+    if (!status.active || !status.url) throw new Error("expected an active share");
+
+    const phoneDb = openDatabase(":memory:");
+    const phoneDir = mkdtempSync(join(tmpdir(), "margin-phone-"));
+    const phoneQueue: string[] = [];
+    const phone = createRemote({
+      db: phoneDb,
+      platform: createNodePlatform(phoneDir),
+      enqueue: (id) => phoneQueue.push(id),
+    });
+    try {
+      expect(await phone.connect("hello")).toEqual({ error: expect.stringContaining("Margin") });
+
+      const connected = await phone.connect(status.url);
+      if ("error" in connected) throw new Error(connected.error);
+      expect(connected.device).toMatchObject({ deviceName: "Test PC", accepts: ["upload"] });
+      const shared = connected.documents.find((d) => d.id === PUBLIC_ID)!;
+      expect(shared).toMatchObject({ title: "deep work", have: false });
+      expect(connected.documents.some((d) => d.id === PRIVATE_ID)).toBe(false);
+
+      phone.receive([PUBLIC_ID]);
+      const received = await waitFor(
+        () => phone.status().transfers[0]!,
+        (t) => t.state !== "queued" && t.state !== "active",
+      );
+      expect(received).toMatchObject({ state: "done", bytesDone: PDF.byteLength });
+      expect(phoneQueue).toEqual([received.localId!]);
+      expect(phone.status().documents.find((d) => d.id === PUBLIC_ID)?.have).toBe(true);
+
+      // Received already: a second receive is a duplicate, not a second copy.
+      phone.receive([PUBLIC_ID]);
+      expect(phone.status().transfers).toHaveLength(1);
+
+      // And back: the desktop already has it (same bytes), so it's a duplicate there.
+      phone.send([received.localId!]);
+      const sent = await waitFor(
+        () => phone.status().transfers.find((t) => t.direction === "send")!,
+        (t) => t.state !== "queued" && t.state !== "active",
+      );
+      expect(sent.state).toBe("duplicate");
+    } finally {
+      phone.disconnect();
+      await server.stop();
+      rmSync(phoneDir, { recursive: true, force: true });
+    }
+  });
+});
+
+async function waitFor<T>(read: () => T, done: (value: T) => boolean, ms = 5000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = read();
+    if (done(value)) return value;
+    if (Date.now() > until) throw new Error(`timed out: ${JSON.stringify(value)}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 
 describe("lanAddresses", () => {
   const entry = (address: string, internal = false) =>

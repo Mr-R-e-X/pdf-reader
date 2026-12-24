@@ -1,3 +1,4 @@
+import { bytesToBase64 } from "./base64.ts";
 import { applyTransform, multiplyTransforms, unionBBox, type Transform } from "./geometry.ts";
 import { pdfjs, type PdfjsPage } from "./pdfjs.ts";
 import type { BBox, PageFigure } from "./types.ts";
@@ -147,7 +148,7 @@ export async function renderRegions(page: PdfjsPage, regions: BBox[]): Promise<P
       bbox: region,
       width: w,
       height: h,
-      png: Buffer.from(png).toString("base64"),
+      png: bytesToBase64(new Uint8Array(png)),
     });
   }
   return figures;

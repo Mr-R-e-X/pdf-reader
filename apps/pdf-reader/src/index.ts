@@ -1,6 +1,8 @@
 import { extractPages, openPdf } from "./extract.ts";
 import { DEFAULT_POOL_SIZE, runChunk, toSharedBytes } from "./pool.ts";
-import type { ParsedDocument, ParsedPage } from "./types.ts";
+import { assembleBlocks } from "./layout.ts";
+import { renderThumbnail, type PdfThumbnail } from "./thumbnail.ts";
+import type { PageBlock, PageFigure, ParsedDocument, ParsedPage, ReadingBlock } from "./types.ts";
 
 export type {
   PageBlock,
@@ -228,4 +230,40 @@ export async function parsePdfPage(
     throw new Error(`Page ${pageNumber} not found (document has ${result.pageCount} pages)`);
   }
   return page;
+}
+
+/**
+ * Everything a reader needs from one PDF: reading-ordered blocks, figure
+ * PNGs (base64, by "<page>:<index>") and a cover. Plain data, ready to save
+ * (see saveParsed in @pdf-reader/local-core) or send as JSON.
+ */
+export async function parseForReading(
+  bytes: Uint8Array,
+  options: { concurrency?: number } = {},
+): Promise<{
+  pageCount: number;
+  blocks: ReadingBlock[];
+  figures: Record<string, string>;
+  thumbnail: PdfThumbnail | null;
+}> {
+  const pages: Array<{ pageNumber: number; blocks: PageBlock[]; figures: PageFigure[] }> = [];
+  const { pageCount } = await parsePdfChunks(
+    bytes,
+    { concurrency: options.concurrency },
+    {
+      onChunk: ({ pages: chunk }) => {
+        for (const { pageNumber, blocks, figures } of chunk)
+          pages.push({ pageNumber, blocks, figures });
+      },
+    },
+  );
+  pages.sort((a, b) => a.pageNumber - b.pageNumber);
+  // Reflowable text needs every page (running headers, paragraphs across pages).
+  const blocks = assembleBlocks(pages);
+  const figures = Object.fromEntries(
+    pages.flatMap((p) => p.figures.map((f) => [`${p.pageNumber}:${f.index}`, f.png] as const)),
+  );
+  // Best effort: a first page that won't render keeps the generated cover.
+  const thumbnail = await renderThumbnail(bytes).catch(() => null);
+  return { pageCount, blocks, figures, thumbnail };
 }

@@ -3,7 +3,7 @@ import { notFound, redirect } from "@tanstack/react-router";
 import { myAccessQuery } from "@/queries/access";
 import { ApiError } from "./api.ts";
 import { authClient } from "./auth-client.ts";
-import { IS_DESKTOP } from "./platform.ts";
+import { IS_LOCAL } from "./platform.ts";
 
 /** How long a checked access status is trusted while moving between pages. */
 const ACCESS_FRESH_MS = 60_000;
@@ -15,7 +15,7 @@ const ACCESS_FRESH_MS = 60_000;
  */
 export async function requireUser(queryClient: QueryClient, returnTo: string) {
   // The desktop app keeps its library on this computer: nobody signs in.
-  if (IS_DESKTOP) return LOCAL_PROFILE;
+  if (IS_LOCAL) return LOCAL_PROFILE;
 
   const session = await authClient.getSession().catch(() => null);
   if (!session?.data) throw toLogin(returnTo);

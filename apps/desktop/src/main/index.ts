@@ -43,7 +43,13 @@ function start() {
 
   const parser = createParserHost({ db, dbPath, script: join(here, "parser.mjs") });
   stopParser = parser.stop;
-  share = createShareServer({ db, pdfDir, deviceName: hostname() });
+  share = createShareServer({
+    db,
+    pdfDir,
+    deviceName: hostname(),
+    // PDFs a phone sends are parsed like any other.
+    enqueue: (id) => parser.enqueue(id, pdfPathFor(pdfDir, id)),
+  });
   const api = createLocalApi({
     share,
     db,

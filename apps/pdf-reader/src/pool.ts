@@ -60,8 +60,28 @@ export function setParserWorkerUrl(url: URL | string): void {
   workerUrl = url instanceof URL ? url : new URL(url, import.meta.url);
 }
 
-/** Bun has a fast web `Worker`; plain Node (and Electron) only has `worker_threads`. */
-const useWebWorker = "Bun" in globalThis && typeof globalThis.Worker === "function";
+/** Running in a browser (the phone app's parser page) rather than Node or Bun. */
+const isBrowser =
+  typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node !==
+  "string";
+
+/**
+ * Bun has a fast web `Worker`, and so do browsers; plain Node (and Electron)
+ * only has `worker_threads`.
+ */
+const useWebWorker = ("Bun" in globalThis || isBrowser) && typeof globalThis.Worker === "function";
+
+/**
+ * SharedArrayBuffer exists in browsers only on cross-origin isolated pages
+ * (the phone's parser page sends COOP/COEP); elsewhere chunks get copies.
+ */
+const canShare =
+  typeof SharedArrayBuffer === "function" &&
+  (!isBrowser || (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true);
+
+function isShared(buffer: ArrayBufferLike): boolean {
+  return typeof SharedArrayBuffer === "function" && buffer instanceof SharedArrayBuffer;
+}
 
 type NodeThread = {
   postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
@@ -75,7 +95,10 @@ type NodeThread = {
 
 function createWorker(): PoolWorker {
   if (useWebWorker) {
-    const worker = new Worker(workerUrl) as Worker & { ref(): void; unref(): void };
+    const worker = new Worker(workerUrl, { type: "module" }) as Worker & {
+      ref?: () => void;
+      unref?: () => void;
+    };
     return {
       post: (message, transfer = []) => worker.postMessage(message, transfer),
       onMessage: (handler) => {
@@ -84,8 +107,9 @@ function createWorker(): PoolWorker {
       onError: (handler) => {
         worker.onerror = (event: ErrorEvent) => handler(event.message);
       },
-      ref: () => worker.ref(),
-      unref: () => worker.unref(),
+      // Bun only: browsers have no event loop to keep alive.
+      ref: () => worker.ref?.(),
+      unref: () => worker.unref?.(),
       terminate: () => worker.terminate(),
     };
   }
@@ -167,7 +191,7 @@ function pump(): void {
     slot.job = job;
     slot.worker.ref();
     const request: ChunkRequest = { id: job.id, bytes: job.bytes, pages: job.pages };
-    if (job.bytes.buffer instanceof SharedArrayBuffer) {
+    if (isShared(job.bytes.buffer)) {
       // Shared memory: every worker reads the same bytes, nothing is copied.
       slot.worker.post(request);
     } else {
@@ -186,7 +210,7 @@ function abortError(signal: AbortSignal): Error {
 
 /** Copy bytes into shared memory once so all chunks of a parse can reuse them. */
 export function toSharedBytes(bytes: Uint8Array): Uint8Array {
-  if (bytes.buffer instanceof SharedArrayBuffer) return bytes;
+  if (isShared(bytes.buffer) || !canShare) return bytes;
   const shared = new Uint8Array(new SharedArrayBuffer(bytes.byteLength));
   shared.set(bytes);
   return shared;
@@ -207,7 +231,7 @@ export function runChunk(
   poolLimit = Math.max(poolLimit, maxWorkers);
   return new Promise((resolve, reject) => {
     // Non-shared buffers get a private copy: it is transferred (detached).
-    const jobBytes = bytes.buffer instanceof SharedArrayBuffer ? bytes : bytes.slice();
+    const jobBytes = isShared(bytes.buffer) ? bytes : bytes.slice();
     queue.push({ id: nextId++, bytes: jobBytes, pages, signal, resolve, reject });
     pump();
   });

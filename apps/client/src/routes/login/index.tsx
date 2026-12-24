@@ -2,7 +2,7 @@ import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 import { safeRedirectPath } from "@/lib/session";
 
 export const Route = createFileRoute("/login/")({
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/login/")({
   },
   // Nobody signs in to the desktop app (cloud save will, later).
   beforeLoad: () => {
-    if (IS_DESKTOP) throw redirect({ to: "/", replace: true });
+    if (IS_LOCAL) throw redirect({ to: "/", replace: true });
   },
   head: () => ({
     meta: [{ title: "Sign in · Margin" }],

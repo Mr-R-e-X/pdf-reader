@@ -1,0 +1,49 @@
+{
+  "name": "@pdf-reader/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Margin for Android (and later iOS): the reader, with your library on your phone.",
+  "main": "index.ts",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "start": "expo start --dev-client",
+    "build:apk": "bun scripts/eas-build.ts",
+    "build:dev": "bun scripts/eas-build.ts --dev",
+    "build:apk:local": "bun scripts/build-apk.ts",
+    "assets": "bun scripts/build-assets.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "icons": "bun scripts/make-icons.ts",
+    "eas-build-post-install": "bun scripts/build-assets.ts"
+  },
+  "dependencies": {
+    "@pdf-reader/local-core": "workspace:*",
+    "@pdf-reader/shared": "workspace:*",
+    "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
+    "expo-camera": "~58.0.15",
+    "expo-crypto": "~58.0.9",
+    "expo-dev-client": "^58.0.23",
+    "expo-file-system": "~58.0.18",
+    "expo-sharing": "~58.0.25",
+    "expo-splash-screen": "~58.0.16",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "hono": "^4.9.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1",
+    "react-native-zip-archive": "^9.5.3"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "@pdf-reader/pdf-reader": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@types/react": "^19.3.4",
+    "expo-build-properties": "^58.0.12",
+    "fflate": "^0.8.2",
+    "pdfjs-dist": "^5.4.296",
+    "typescript": "~6.0.3"
+  }
+}

@@ -12,5 +12,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
 
 export { pdfjs };
 
+/** Extra `getDocument` options for this environment (none under Node). */
+export const pdfjsOptions: Record<string, unknown> = {};
+
 export type PdfjsDocument = Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>;
 export type PdfjsPage = Awaited<ReturnType<PdfjsDocument["getPage"]>>;

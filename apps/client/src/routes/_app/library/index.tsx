@@ -11,7 +11,7 @@ import {
   type LibraryFilter,
   type LibrarySort,
 } from "@/lib/library";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL } from "@/lib/platform";
 import { foldersQuery, libraryQuery } from "@/queries/document";
 import LibraryFolders from "./-components/library-folders";
 import LibraryGrid from "./-components/library-grid";
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_app/library/")({
       ? { sort: search.sort as LibrarySort }
       : {}),
     ...(search.view === "list" ? { view: "list" as const } : {}),
-    ...(IS_DESKTOP && typeof search.folder === "string" && search.folder
+    ...(IS_LOCAL && typeof search.folder === "string" && search.folder
       ? { folder: search.folder }
       : {}),
   }),
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/_app/library/")({
   loader: ({ context }) =>
     Promise.all([
       context.queryClient.ensureQueryData(libraryQuery()),
-      IS_DESKTOP ? context.queryClient.ensureQueryData(foldersQuery()) : null,
+      IS_LOCAL ? context.queryClient.ensureQueryData(foldersQuery()) : null,
     ]).catch(() => undefined),
   component: Library,
 });
@@ -137,14 +137,14 @@ function Library() {
               highlights={highlightTotal}
               onChange={(q) => update({ q })}
             />
-            {IS_DESKTOP ? <ShareDialog /> : null}
+            {IS_LOCAL ? <ShareDialog /> : null}
           </div>
         }
       />
 
       {showShelf ? <NightstandShelf items={shelf} total={inProgress(items).length} /> : null}
 
-      {IS_DESKTOP ? (
+      {IS_LOCAL ? (
         <LibraryFolders
           folders={folders}
           items={items}

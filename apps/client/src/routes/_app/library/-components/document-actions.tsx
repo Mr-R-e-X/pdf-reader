@@ -12,17 +12,26 @@ import {
   LockOpen,
   Palette,
   Pipette,
+  Send,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { deleteDocument, setDocumentPrivate, updateCoverColor, type LibraryItem } from "@/lib/api";
+import {
+  deleteDocument,
+  setDocumentPrivate,
+  shareFile,
+  updateCoverColor,
+  type LibraryItem,
+} from "@/lib/api";
 import { useCreateFolder, useMoveToFolder } from "@/hooks/use-folders";
 import { COVER_SWATCHES, isLightColor } from "@/lib/covers";
-import { IS_DESKTOP } from "@/lib/platform";
+import { IS_LOCAL, IS_MOBILE } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { foldersQuery, libraryQuery } from "@/queries/document";
+import { openSendToDevice } from "./share-dialog";
 
 type View = "menu" | "cover" | "folder" | "remove";
 
@@ -54,7 +63,9 @@ export default function DocumentActions({ item, title, alwaysVisible }: Document
         title="More"
         className={cn(
           "grid size-8 place-items-center rounded-full bg-surface-solid/90 text-fg-secondary shadow-sm transition-[opacity,scale,translate,color] duration-200 ease-standard hover:text-fg [&_svg]:size-4",
+          // Touch screens have no hover: always shown on the phone.
           !alwaysVisible &&
+            !IS_MOBILE &&
             // Appears on hover with a quick fade; stays while open.
             "-translate-y-1 scale-75 opacity-0 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 data-popup-open:translate-y-0 data-popup-open:scale-100 data-popup-open:opacity-100",
         )}
@@ -72,13 +83,39 @@ export default function DocumentActions({ item, title, alwaysVisible }: Document
                     <ChevronRight aria-hidden="true" className="ml-auto text-fg-muted" />
                   </MenuRow>
                 ) : null}
-                {IS_DESKTOP ? (
+                {IS_LOCAL ? (
                   <MenuRow icon={<FolderInput />} onClick={() => setView("folder")}>
                     Move to folder
                     <ChevronRight aria-hidden="true" className="ml-auto text-fg-muted" />
                   </MenuRow>
                 ) : null}
-                {IS_DESKTOP ? <PrivacyRow item={item} onDone={() => onOpenChange(false)} /> : null}
+                {IS_LOCAL ? <PrivacyRow item={item} onDone={() => onOpenChange(false)} /> : null}
+                {IS_MOBILE ? (
+                  <>
+                    <MenuRow
+                      icon={<Share2 />}
+                      onClick={() => {
+                        onOpenChange(false);
+                        shareFile(item.id).catch((error: unknown) =>
+                          toast.error(
+                            error instanceof Error ? error.message : "Couldn’t share it.",
+                          ),
+                        );
+                      }}
+                    >
+                      Share file…
+                    </MenuRow>
+                    <MenuRow
+                      icon={<Send />}
+                      onClick={() => {
+                        onOpenChange(false);
+                        openSendToDevice([item.id]);
+                      }}
+                    >
+                      Send to a device…
+                    </MenuRow>
+                  </>
+                ) : null}
                 <MenuRow icon={<Trash2 />} danger onClick={() => setView("remove")}>
                   Remove
                 </MenuRow>

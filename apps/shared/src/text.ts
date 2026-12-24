@@ -22,7 +22,13 @@ export function documentTitle(filename: string): string {
 export function isPdfUpload(name: string, type: string, bytes: Uint8Array): boolean {
   if (!/\.pdf$/i.test(name)) return false;
   if (type && type !== "application/pdf") return false;
-  return new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-");
+  // "%PDF-" in the first KB (a plain byte scan: React Native has no latin1 TextDecoder).
+  const head = bytes.subarray(0, 1024);
+  const magic = [0x25, 0x50, 0x44, 0x46, 0x2d];
+  for (let i = 0; i + magic.length <= head.length; i++) {
+    if (magic.every((b, j) => head[i + j] === b)) return true;
+  }
+  return false;
 }
 
 export type SearchResult = {

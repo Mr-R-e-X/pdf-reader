@@ -1,7 +1,7 @@
-import { IS_DESKTOP } from "./platform.ts";
+import { IS_LOCAL } from "./platform.ts";
 
 export const API_URL =
-  import.meta.env.VITE_API_URL ?? (IS_DESKTOP ? "margin://app" : "http://localhost:3000");
+  import.meta.env.VITE_API_URL ?? (IS_LOCAL ? "margin://app" : "http://localhost:3000");
 
 export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
@@ -177,7 +177,7 @@ export function setDocumentPrivate(id: string, isPrivate: boolean) {
   );
 }
 
-// ---- Share to phone (desktop app only) ----
+// ---- Share between devices (desktop and phone apps) ----
 
 export type ShareStatus =
   | { active: false }
@@ -191,6 +191,8 @@ export type ShareStatus =
       qrSvg: string | null;
       deviceName: string;
       sharedCount: number;
+      /** PDFs other devices sent here since sharing started. */
+      received?: number;
     };
 
 /** Start sharing to phones, or (while on) read the current address again. */
@@ -200,6 +202,75 @@ export function startSharing() {
 
 export function stopSharing() {
   return apiRequest<void>("/api/share", { method: "DELETE" });
+}
+
+// ---- Receive from / send to another device (see local-core remote.ts) ----
+
+export type RemoteDocument = {
+  id: string;
+  title: string;
+  filename: string;
+  sizeBytes: number;
+  pageCount: number | null;
+  hasThumbnail: boolean;
+  createdAt: string;
+  /** This library has it already (same file). */
+  have: boolean;
+};
+
+export type Transfer = {
+  id: string;
+  title: string;
+  direction: "receive" | "send";
+  state: "queued" | "active" | "done" | "duplicate" | "failed";
+  bytesDone: number;
+  bytesTotal: number | null;
+  error?: string;
+  localId?: string;
+};
+
+export type RemoteStatus = {
+  device: { deviceName: string; platform: string; accepts: string[] } | null;
+  documents: RemoteDocument[];
+  transfers: Transfer[];
+};
+
+/** Connect to another device's share, from the URL in its QR code. */
+export function connectRemote(url: string) {
+  return apiRequest<RemoteStatus>("/api/remote/connect", json("POST", { url }));
+}
+
+export function remoteStatus() {
+  return apiRequest<RemoteStatus>("/api/remote");
+}
+
+export function receiveFromRemote(ids: string[]) {
+  return apiRequest<RemoteStatus>("/api/remote/receive", json("POST", { ids }));
+}
+
+export function sendToRemote(ids: string[]) {
+  return apiRequest<RemoteStatus>("/api/remote/send", json("POST", { ids }));
+}
+
+export function disconnectRemote() {
+  return apiRequest<void>("/api/remote", { method: "DELETE" });
+}
+
+/** The other device's cover for one of its PDFs. */
+export function remoteThumbnailUrl(id: string): string {
+  return `${API_URL}/api/remote/thumbnail/${enc(id)}`;
+}
+
+// ---- The app around the page (the phone: camera, share sheet) ----
+
+/** Open the camera to scan a QR code; null when the reader closed it. */
+export function scanQrCode() {
+  return apiRequest<{ url: string | null }>("/api/native/scan", { method: "POST" });
+}
+
+/** Hand a PDF to the system share sheet (WhatsApp, Drive, email…). */
+export function shareFile(id: string) {
+  return apiRequest<void>(`/api/native/share/${enc(id)}`, { method: "POST" });
 }
 
 // ---- Library folders (desktop app only) ----

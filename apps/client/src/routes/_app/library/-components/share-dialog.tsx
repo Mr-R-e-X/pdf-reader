@@ -47,7 +47,11 @@ export default function ShareDialog() {
 
 function ShareBody({ share }: { share: SharingState }) {
   if (share.error) {
-    return <p className="text-danger">{share.error}</p>;
+    return (
+      <p role="alert" className="text-danger">
+        {share.error}
+      </p>
+    );
   }
   if (!share.status?.active) {
     return (
@@ -92,6 +96,18 @@ function ShareBody({ share }: { share: SharingState }) {
 
 type SharingState = { status: ShareStatus | null; error: string | null };
 
+/**
+ * Start and stop requests go out one at a time, in order: a stop from a
+ * dialog just closed always lands before the start of one opened again, so it
+ * can't end the new session (and kill its QR code).
+ */
+let shareQueue: Promise<unknown> = Promise.resolve();
+function queued<T>(request: () => Promise<T>): Promise<T> {
+  const next = shareQueue.then(request, request);
+  shareQueue = next.catch(() => {});
+  return next;
+}
+
 /** Sharing is on exactly while `open`; refreshed so a network change shows up. */
 function useSharing(open: boolean): SharingState {
   const [state, setState] = useState<SharingState>({ status: null, error: null });
@@ -100,10 +116,9 @@ function useSharing(open: boolean): SharingState {
     if (!open) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let inFlight: Promise<unknown> = Promise.resolve();
 
     const tick = () => {
-      inFlight = startSharing()
+      void queued(startSharing)
         .then(
           (status) => alive && setState({ status, error: null }),
           (error: unknown) =>
@@ -123,8 +138,8 @@ function useSharing(open: boolean): SharingState {
       alive = false;
       clearTimeout(timer);
       setState({ status: null, error: null });
-      // After any request still on its way, so it can't turn sharing back on.
-      void inFlight.then(() => stopSharing()).catch(() => {});
+      // Queued behind any start still on its way, so that can't turn sharing back on.
+      void queued(stopSharing).catch(() => {});
     };
   }, [open]);
 

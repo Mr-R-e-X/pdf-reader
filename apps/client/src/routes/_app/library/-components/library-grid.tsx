@@ -45,6 +45,7 @@ function LibraryTile({ item }: LibraryTileProps) {
     return (
       <div className="group relative">
         <BookCover id={item.id} title={title} muted>
+          {item.isPrivate ? <PrivateMark /> : null}
           <span className="absolute inset-0 grid place-items-center text-fg-muted [&_svg]:size-7">
             {failed ? (
               <TriangleAlert aria-hidden="true" />
@@ -80,7 +81,7 @@ function LibraryTile({ item }: LibraryTileProps) {
         to="/read/$documentId"
         params={{ documentId: item.id }}
         // The cover carries the title; name the link for screen readers.
-        aria-label={`${title}, ${state === "unread" ? "unread" : state === "finished" ? "finished" : `${pct}% read`}`}
+        aria-label={`${title}, ${state === "unread" ? "unread" : state === "finished" ? "finished" : `${pct}% read`}${item.isPrivate ? ", private" : ""}`}
         title={title}
         className="block"
       >
@@ -123,14 +124,18 @@ function LibraryTile({ item }: LibraryTileProps) {
   );
 }
 
-/** Kept off phones when sharing. */
+/**
+ * Kept off phones when sharing. Under the top-left actions button, clear of
+ * the title and byline at the foot of the cover.
+ */
 function PrivateMark() {
   return (
     <span
       title="Private: not shared with phones"
-      className="absolute bottom-2.5 left-2.5 grid size-7 place-items-center rounded-full bg-surface-solid/90 text-fg-secondary shadow-sm [&_svg]:size-3.5"
+      className="absolute top-12 left-3 grid size-7 place-items-center rounded-full bg-surface-solid/90 text-fg-secondary shadow-sm [&_svg]:size-3.5"
     >
-      <Lock aria-label="Private" />
+      <Lock aria-hidden="true" />
+      <span className="sr-only">Private</span>
     </span>
   );
 }

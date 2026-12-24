@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, shell, type Rectangle } from "electron";
+import { app, BrowserWindow, Menu, shell, type Rectangle } from "electron";
 import { createLocalApi, pdfPathFor } from "../core/api.ts";
 import { openDatabase } from "../core/db.ts";
 import { pendingUploads } from "../core/process-upload.ts";
@@ -57,6 +57,10 @@ function start() {
 
   // Anything left half-parsed when the app last quit.
   for (const id of pendingUploads(db)) parser.enqueue(id, pdfPathFor(pdfDir, id));
+
+  // No File/Edit/View bar: the app has its own header. macOS keeps its menu
+  // (it lives in the system top bar and carries Cmd+Q / Cmd+C / Cmd+V).
+  if (process.platform !== "darwin") Menu.setApplicationMenu(null);
 
   createWindow(dataDir);
   app.on("activate", () => {
